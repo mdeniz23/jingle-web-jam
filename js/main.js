@@ -309,6 +309,7 @@ function joinUrl() {
   const u = new URL(netInfo.transport === 'ws' && local && netInfo.lan[0] ? netInfo.lan[0] : location.href);
   u.search = ''; u.hash = '';
   u.searchParams.set('oda', session.code);
+  if (netInfo.transport === 'internet' && netInfo.broker) u.searchParams.set('b', netInfo.broker);
   if (useLocal()) u.searchParams.set('yerel', '');
   return u.toString().replace('yerel=', 'yerel');
 }
@@ -320,7 +321,7 @@ function openLobby() {
   $('#btn-begin').hidden = session.mode !== 'host' || ui.started;
   $('#lobby-note').textContent = (session.mode === 'host'
     ? (ui.started ? 'Görev sürüyor. Geç katılanlar ortada belirir.' : 'Süre siz başlatınca işlemeye başlar. Geç katılanlar da ortada belirir.')
-    : 'Görevi ev sahibi başlatır.') + ` Bağlantı: ${{ yerel: 'yerel (aynı tarayıcının sekmeleri)', ws: 'yerel sunucu (aynı Wi-Fi\'daki bilgisayarlar)', webrtc: 'WebRTC / internet (farklı bilgisayarlar)' }[session.transport]}.`;
+    : 'Görevi ev sahibi başlatır.') + ` Bağlantı: ${{ yerel: 'yerel (aynı tarayıcının sekmeleri)', ws: 'yerel sunucu (aynı Wi-Fi\'daki bilgisayarlar)', internet: 'internet (her ağdan bilgisayar ve telefon)' }[session.transport]}.`;
   try {
     const qr = window.qrcode(0, 'M');
     qr.addData(joinUrl()); qr.make();
@@ -810,7 +811,7 @@ function frame(now) {
 }
 
 detect().then((i) => {
-  const t = { ws: 'Yerel sunucu bulundu: aynı Wi-Fi\'daki bilgisayarlar bağlanabilir.', webrtc: 'İnternet üzerinden bağlanılır (WebRTC).', yerel: 'Test modu: yalnız bu tarayıcının sekmeleri bağlanır.' }[i.transport];
+  const t = { ws: 'Yerel sunucu bulundu: aynı Wi-Fi\'daki bilgisayarlar bağlanabilir.', internet: 'İnternet üzerinden bağlanılır: farklı ağlardaki bilgisayarlar ve telefonlar katılabilir.', yerel: 'Test modu: yalnız bu tarayıcının sekmeleri bağlanır.' }[i.transport];
   if (!$('#intro-msg').textContent) $('#intro-msg').textContent = t;
 });
 newGame();

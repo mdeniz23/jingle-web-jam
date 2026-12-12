@@ -34,7 +34,7 @@ npm test             # simülasyon kuralları testleri
 | Oyun nereden açıldı | Bağlantı | Ne gerekir |
 |---|---|---|
 | `npm start` (yerel sunucu) | **WebSocket**, sunucu üzerinden | Herkes aynı Wi-Fi'da veya aynı telefon hotspot'unda. İnternet gerekmez. **Sunumda önerilen yol.** |
-| GitHub Pages | **WebRTC**, PeerJS'in ücretsiz sinyal sunucusuyla | İnternet; ağ WebRTC'yi engellememeli. Repo public olmalı (GitHub Free'de private repo Pages yayınlamaz). |
+| GitHub Pages (https://mdeniz23.github.io/jingle-web-jam/) | **İnternet**: ücretsiz, hesapsız herkese açık MQTT aracısı (HiveMQ, yedekleri shiftr.io ve EMQX) | İnternet. Farklı ağlardaki bilgisayarlar ve telefonlar katılabilir. Oda kodu konu adıdır; oyun verisi dışında bir şey gönderilmez. |
 | Herhangi biri + `?yerel` | BroadcastChannel | Yalnız aynı tarayıcının sekmeleri (tek bilgisayarda test). |
 
 Claude'daki önizleme sayfası tarayıcı kısıtlamaları yüzünden oda açamaz; orası yalnız tek oyunculu önizleme içindir.
@@ -127,8 +127,8 @@ js/engine.js          # simülasyon motoru: advance(), kurallar, doğrulama, NOV
 js/world.js           # yürünebilir alanlar, A* yol bulma, oyuncu hareketi
 js/puzzles.js         # güç yönlendirme, boru hattı, yıldız izleyici
 js/main.js            # arayüz, oyun döngüsü, oturum (solo / ev sahibi / katılımcı), final
-js/net.js             # bağlantı katmanı: PeerJS (WebRTC) ve BroadcastChannel
-js/vendor/            # peerjs, qrcode-generator (CDN'siz çalışsın diye repoda)
+js/net.js             # bağlantı katmanı: yerel sunucu (WebSocket), internet (MQTT), BroadcastChannel
+js/vendor/            # mqtt.js, qrcode-generator (CDN'siz çalışsın diye repoda)
 assets/station.png    # harita (görseldeki astronotlar, logo ve saat silinmiş)
 assets/astronaut.png  # oyuncu sprite'ı (haritadan kesildi)
 assets/astronaut_walk.png # 8 kareli sprite sheet: 0-3 yürüme, 4-7 bekleme/nefes (oyuncular kask rengiyle ayrılır)
