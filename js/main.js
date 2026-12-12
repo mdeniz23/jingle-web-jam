@@ -4,12 +4,12 @@
 //   solo   : tek bilgisayar. Pencere açıkken simülasyon durur.
 //   host   : görev kontrolü (sunum bilgisayarı). Simülasyonu tek başına bu çalıştırır, durumu herkese yayınlar.
 //   client : odaya katılan bilgisayar. Kendi astronotunu yürütür, kararlarını ev sahibine gönderir.
-import { drawEpilogue, paintEarth } from './scenes.js?v=20';
-import { SIM, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN } from './data.js?v=20';
-import * as E from './engine.js?v=20';
-import { DEPOT, MAP_W, MAP_H, createPlayer, stepPlayer } from './world.js?v=20';
-import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=20';
-import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=21';
+import { drawEpilogue, paintEarth } from './scenes.js?v=22';
+import { SIM, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN } from './data.js?v=22';
+import * as E from './engine.js?v=22';
+import { DEPOT, MAP_W, MAP_H, createPlayer, stepPlayer } from './world.js?v=22';
+import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=22';
+import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=22';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

@@ -1,5 +1,5 @@
 // Harita: yürünebilir alanlar ve oyuncu hareketi. Koordinatlar station.png pikselleri (1160×665).
-import { SPAWN } from './data.js?v=20';
+import { SPAWN } from './data.js?v=22';
 export const MAP_W = 1160, MAP_H = 665;
 
 const R = (x, y, w, h) => ({ x, y, w, h });

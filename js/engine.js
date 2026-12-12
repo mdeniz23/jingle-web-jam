@@ -1,5 +1,5 @@
 // Simülasyon motoru: arayüzden bağımsız, saf durum + kurallar.
-import { SIM, START, RATES, STOCK, MODULES, POWER_LINES, POWER_CAP, ROCKET, LAUNCH_RULES } from './data.js?v=20';
+import { SIM, START, RATES, STOCK, MODULES, POWER_LINES, POWER_CAP, ROCKET, LAUNCH_RULES } from './data.js?v=22';
 
 // Buz çözme ve dolum. Yalnızca tüplerin durumu onarım planıyla paylaşılır.
 export const bands = [[60, 84], [69, 90], [56, 74]];
