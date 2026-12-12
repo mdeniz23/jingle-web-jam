@@ -14,9 +14,9 @@ export function hosePuzzle(el, done, hue = 0) {
   let on = false, air = 0, drag = false, frame, timer, last = performance.now();
   el.innerHTML = `<div class="suit"><svg viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="Kask ve oksijen hortumu">
       <image href="assets/astronaut_float.png" x="0" y="0" width="222" height="320" transform="translate(556 10) scale(-1 1)" style="filter:hue-rotate(${hue}deg)"/>
-      <rect x="0" y="216" width="46" height="90" rx="10" fill="#5fd4ff" stroke="#080f34" stroke-width="6"/><text x="22" y="268" text-anchor="middle" font-size="20" font-weight="700" fill="#072044">O₂</text>
-      <circle class="port" cx="${PORT.x}" cy="${PORT.y}" r="24"/>
+            <circle class="port" cx="${PORT.x}" cy="${PORT.y}" r="24"/>
       <path class="tube back"/><path class="tube"/>
+      <image href="assets/ui_tank.png" x="4" y="190" width="68" height="135"/>
       <g class="plug"><image href="assets/space_plug.png" x="-48" y="-23" width="96" height="46"/></g>
     </svg><progress max="1" value="0" aria-label="Oksijen"></progress><p class="field-note" role="status">Hortum boşta</p></div>`;
   const svg = el.querySelector('svg'), g = el.querySelector('.plug'), tubes = el.querySelectorAll('.tube');
@@ -155,20 +155,20 @@ export function panelPuzzle(el, done) {
     });
   }
   function showWires() {
-    const W = 600, ROW = 58, COLORS = ['#ff4d5e', '#ffd257', '#3ee08f', '#5fd4ff', '#c49bff'], SIGN = ['●', '▲', '■', '◆', '★'];
+    const W = 600, ROW = 72, COLORS = ['#ff4d5e', '#ffd257', '#3ee08f', '#5fd4ff', '#c49bff'], SIGN = ['●', '▲', '■', '◆', '★'];
     const left = shuffle([0, 1, 2, 3, 4]), right = shuffle([0, 1, 2, 3, 4]), joined = new Set();
     const H = ROW * 5, y = (r) => ROW * (r + .5);
     let held = null;
     const hintEl = el.parentElement?.querySelector('.task-hint');
     if (hintEl) hintEl.lastChild.textContent = ' Aynı renkli uçları birleştir: sürükle ya da sırayla bas.';
-    el.innerHTML = `<div class="wires" style="aspect-ratio:${W}/${H}"><svg viewBox="0 0 ${W} ${H}" aria-hidden="true"></svg>
-      ${[['l', left], ['r', right]].map(([s, a]) => a.map((c, r) => `<button data-s="${s}" data-k="${c}" aria-label="${s === 'l' ? 'Sol' : 'Sağ'} uç ${SIGN[c]}" style="--c:${COLORS[c]};${s === 'l' ? 'left' : 'right'}:0;top:${r * 20 + 1.5}%">${SIGN[c]}</button>`).join('')).join('')}</div>
+    el.innerHTML = `<div class="jbox"><div class="wires"><svg viewBox="0 0 ${W} ${H}" aria-hidden="true"></svg>
+      ${[['l', left], ['r', right]].map(([s, a]) => a.map((c, r) => `<button data-s="${s}" data-k="${c}" aria-label="${s === 'l' ? 'Sol' : 'Sağ'} uç ${SIGN[c]}" style="--c:${COLORS[c]};${s === 'l' ? 'left' : 'right'}:0;top:${r * 20 + 3}%"><span>${SIGN[c]}</span></button>`).join('')).join('')}</div></div>
       <p class="field-note" role="status">2/2 · Kablolar</p>`;
     const board = el.querySelector('.wires'), svg = el.querySelector('svg');
     const cable = (a, b, c) => `<path d="M${a[0]} ${a[1]}C${(a[0] + b[0]) / 2} ${a[1] + 18} ${(a[0] + b[0]) / 2} ${b[1] + 18} ${b[0]} ${b[1]}" stroke="#080f34" stroke-width="17"/><path d="M${a[0]} ${a[1]}C${(a[0] + b[0]) / 2} ${a[1] + 18} ${(a[0] + b[0]) / 2} ${b[1] + 18} ${b[0]} ${b[1]}" stroke="${COLORS[c]}" stroke-width="10"/>`;
     const paint = (at) => {
       svg.innerHTML = COLORS.map((_, c) => {
-        const a = [66, y(left.indexOf(c))], b = [W - 66, y(right.indexOf(c))];
+        const a = [86, y(left.indexOf(c))], b = [W - 86, y(right.indexOf(c))];
         if (joined.has(c)) return cable(a, b, c);
         const loose = held === c && at ? at : [a[0] + 70, a[1] + 8];
         return cable(a, loose, c) + cable(b, [b[0] - 70, b[1] + 8], c);
@@ -222,7 +222,7 @@ export function wavePuzzle(el, done) {
   const target = () => ({ f: 12 + rnd(76), a: 25 + rnd(70) });
   let goal = target(), mine = { f: 50, a: 50 }, channel = 0, held = 0, frame, last = performance.now(), ended = false, timer;
   while (Math.abs(goal.f - 50) < 15) goal = target();
-  el.innerHTML = `<div class="wave"><div class="radio"><canvas width="600" height="220" role="img" aria-label="Hedef dalga ve anten dalgası"></canvas></div>
+  el.innerHTML = `<div class="wave"><div class="console"><canvas width="600" height="300" role="img" aria-label="Hedef dalga ve anten dalgası"></canvas></div>
     <progress max="${HOLD}" value="0" aria-label="Sinyal kilidi"></progress>
     <label>Frekans <input type="range" min="0" max="100" value="50" data-w="f"></label>
     <label>Güç <input type="range" min="0" max="100" value="50" data-w="a"></label>
@@ -234,7 +234,7 @@ export function wavePuzzle(el, done) {
   const say = () => { note.textContent = ended ? 'Dünya hatta!' : `Kanal ${channel + 1}/${CHANNELS}`; };
   function line(w, color, width, t) {
     c.strokeStyle = color; c.lineWidth = width; c.beginPath();
-    for (let x = 0; x <= 600; x += 3) c.lineTo(x, 110 + Math.sin(x * (.012 + w.f * .0006) + t) * w.a);
+    for (let x = 0; x <= 600; x += 3) c.lineTo(x, 150 + Math.sin(x * (.012 + w.f * .0006) + t) * w.a * 1.3);
     c.stroke();
   }
   function draw(now) {
@@ -243,10 +243,10 @@ export function wavePuzzle(el, done) {
     const ok = waveMatch(mine, goal);
     if (!ended) held = ok ? held + dt : 0;
     meter.value = held;
-    c.fillStyle = '#05091e'; c.fillRect(0, 0, 600, 220);
+    c.fillStyle = '#05091e'; c.fillRect(0, 0, 600, 300);
     c.fillStyle = '#1b2a62';
-    for (let x = 0; x < 600; x += 40) c.fillRect(x, 0, 1, 220);
-    c.fillRect(0, 110, 600, 1);
+    for (let x = 0; x < 600; x += 40) c.fillRect(x, 0, 1, 300);
+    c.fillRect(0, 150, 600, 1);
     line(goal, '#5fd4ff', 9, now / 500);
     line(mine, ok ? '#3ee08f' : '#ffd257', 3, now / 500);
     if (held >= HOLD && !ended) {

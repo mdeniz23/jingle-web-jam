@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A pixel-art space station mission-control game set on Christmas Eve, playable alone or by up to four players on different computers joining with a room code. Astronauts enter from the south, walk to power, oxygen and navigation modules, solve repair puzzles and watch the damaged return capsule get repaired before the launch window closes. Snow, winter lights and family messages give it a holiday escape-room feel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=34">
+<link rel="stylesheet" href="css/style.css?v=35">
 </head>
 <body>
 <header class="top">
@@ -229,6 +229,10 @@
 
 <div id="end" class="overlay" hidden>
   <canvas id="end-sky" aria-hidden="true"></canvas>
+  <section id="landing" hidden aria-label="Eve dönüş">
+    <canvas id="landing-view" width="960" height="540" role="img" aria-label="Paraşütle iniş ve eve giden yol"></canvas>
+    <button id="landing-skip" class="ghost-btn">Atla</button>
+  </section>
   <section id="epilogue" hidden aria-label="Yılbaşı gecesi">
     <div class="film-head"><span id="film-place"></span><button id="film-skip" class="ghost-btn">Atla</button></div>
     <canvas id="film" width="800" height="450" role="img"></canvas>
@@ -259,6 +263,6 @@
 
 <script src="js/vendor/mqtt.min.js?v=20"></script>
 <script src="js/vendor/qrcode.js?v=20"></script>
-<script type="module" src="js/main.js?v=34"></script>
+<script type="module" src="js/main.js?v=35"></script>
 </body>
 </html>

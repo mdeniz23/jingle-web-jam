@@ -29,7 +29,7 @@ npm test             # simülasyon kuralları testleri
   Diğer bilgisayarlar:    http://192.168.1.23:5173/
 ```
 
-Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=25` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
+Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=35` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
 
 `index.html`'e çift tıklamak çalışmaz (tarayıcı ES modüllerini dosyadan yüklemez); oyunu her zaman bir sunucudan açın.
 
@@ -96,6 +96,7 @@ Tek oyunculu oyunda görev penceresi açıkken genel sayaç durur. Çok oyunculu
 3. **Java konsolu** · Üç onarımdan sonra kapsülde E ile konsolu aç. Hello World yazdıran Java satırını gir. Üç ipucu var. Konsol yalnızca komutun biçimini doğrular.
 4. **Son kontrol** · Ekip ekranı herkeste açılır. Komutan kodu girer, mühendis akımı, doktor basıncı ve pilot rotayı ayarlar. Ekranı kapatırsan Son kontrol düğmesiyle geri dön.
 5. **Kalkış** · Her oyuncu kendi panelini tamamlayınca kalkışa geç. Tek oyunculu oyunda yalnızca komutanın paneli açılır.
+6. **Eve dönüş:** Paraşütle Dünya'ya süzülürken yanan parçalardan kaç (← →); roket arkada dağlara düşer. Sonra kısa parkuru koşup (← → koş, ↑ zıpla) eve gir. Ekip birbirini görür, kapıda en çok 45 saniye beklenir. **Atla** ile geçilebilir.
 
 ### Kişisel görev tekrarı
 
@@ -162,6 +163,8 @@ css/style.css         # tema, HUD, harita katmanları, bulmacalar
 js/data.js            # senaryo: tüm sayılar, sensörler, mürettebat
 js/engine.js          # simülasyon motoru: advance(), kurallar, doğrulama, NOVA
 js/world.js           # yürünebilir alanlar ve oyuncu hareketi
+js/landing.js         # paraşütle iniş ve eve giden parkur
+assets/land_*         # iniş ve parkur görselleri
 js/capsule.js         # Java konsolu ve ortak son kontrol
 js/racks.js           # depo rafları için bulmacalar
 js/puzzles.js         # devre kartı, buz çözme ve O₂ dolumu, jiroskop

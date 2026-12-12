@@ -1,3 +1,4 @@
+import { playLanding, loadLanding, newLander } from './landing.js?v=35';
 import { soundtrack } from './audio.js?v=34';
 import { createReplay } from './replay.js?v=34';
 import { consolePanel, teamPanel } from './capsule.js?v=34';
@@ -11,7 +12,7 @@ import { createTree } from './tree.js?v=34';
 import { drawEpilogue, paintEarth, fatherThought, epilogueDuration } from './scenes.js?v=34';
 import { SIM, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN,
   MODES, OUTSIDE, HATCH, LOCK, SUIT, CLAMPS, SWITCHES, EVENTS, EVENT_SPOTS, SHELTER } from './data.js?v=34';
-import { FIELD } from './field.js?v=34';
+import { FIELD } from './field.js?v=35';
 import * as E from './engine.js?v=34';
 import { rackPuzzle } from './racks.js?v=34';
 import { racks, rackAt, MAP_W, MAP_H, createPlayer, stepPlayer, passLock } from './world.js?v=34';
@@ -44,7 +45,12 @@ function freshUi(prev) {
     cache: { power: { circuit: newCircuit(), loaded: null }, life: E.newTanks(), nav: {}, searches: {} },
   };
 }
+let landing = null;
 function newGame() {
+  landing?.stop();
+  landing = null;
+  $('#landing').hidden = true;
+  $('#landing-skip').onclick = null;
   replay.reset();
   tree.set(0, true);
   S = E.createState(gameMode);
@@ -169,8 +175,9 @@ function showRoom(previousY) {
   }
   renderHUD();
 }
+const LANDING_ROOMS = ['fall', 'drop', 'run', 'home'];
 function receivePosition(p, q) {
-  const room = ['depot', 'outside'].includes(q.room) ? q.room : 'station';
+  const room = ['depot', 'outside', ...LANDING_ROOMS].includes(q.room) ? q.room : 'station';
   if (p.room !== room) Object.assign(p, { room, x: q.x, y: q.y });
   Object.assign(p, { tx: q.x, ty: q.y, face: q.face, working: !!q.working, moving: q.moving, dist: q.dist });
 }
@@ -1158,6 +1165,7 @@ function renderLong() {
   box.classList.toggle('storm-hit', storm?.phase === 'hit');
   const sec = (n) => Math.ceil(n / S.rate);
   let alert = '';
+  if (S.countdown != null) loadLanding();
   if (S.countdown != null) alert = `<b class="count">${sec(S.countdown)}</b>`;
   else if (storm?.phase === 'warn') alert = `<b>Güneş fırtınası</b> O₂ odasına! <b>${sec(storm.left)}</b>`;
   else if (storm) alert = '<b>Güneş fırtınası</b>';
@@ -1419,6 +1427,31 @@ function showEnd(win) {
   $('#watch-again')?.addEventListener('click',watchReplay);
   playEpilogue(watchReplay, win);
 }
+// Kapsül Dünya'ya varır: herkes paraşütle iner, sonra eve koşar. Konumlar öbür bilgisayarlarla paylaşılır.
+function playReturn(result) {
+  $('#end-body').hidden = $('#end-sky').hidden = true;
+  $('#landing').hidden = false;
+  const crew = Object.values(players).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
+  const me = newLander(Math.max(0, crew.indexOf(P)), crew.length || 1);
+  const share = () => Object.assign(P, { room: me.chute ? 'drop' : me.room, x: me.x, y: me.y, face: me.face, moving: me.moving, dist: me.dist });
+  share();
+  landing = playLanding({
+    canvas: $('#landing-view'), me, reduced, onDone: () => {
+      share();
+      landing = null;
+      $('#landing').hidden = true;
+      $('#landing-skip').onclick = null;
+      result();
+    },
+    team() {
+      share();
+      return Object.values(players).map((p) => ({ me: p.isMe, room: p.room, x: p.x, y: p.y, face: p.face, moving: p.moving, dist: p.dist,
+        vx: p.isMe ? me.vx : 0, hurt: p.isMe ? me.hurt : 0, hue: CREW[p.role].hue, color: CREW[p.role].color, name: label(p) }))
+        .sort((a, b) => a.me - b.me);
+    },
+  });
+  $('#landing-skip').onclick = landing.skip;
+}
 const filmArt = {
   flag: flagCanvas,
   station, vapor: $('#vapor'), patches: document.querySelectorAll('.patch'),
@@ -1436,9 +1469,24 @@ function playEpilogue(result, win) {
   $('#epilogue').hidden = false;
   const skip = $('#film-skip'), film = $('#film');
   const ctx = film.getContext('2d');
-  skip.onclick = result;
+  let start = performance.now();
+  let landed = false;
+  function descend() {
+    cancelAnimationFrame(endAnim);
+    skip.onclick = null;
+    $('#epilogue').hidden = true;
+    playReturn(() => {
+      landed = true;
+      start = performance.now() - (treeDuration + 4.5) * 1000;
+      $('#epilogue').hidden = false;
+      skip.onclick = result;
+      skip.focus();
+      endAnim = requestAnimationFrame(frame);
+    });
+  }
+  if (win) loadLanding();
+  skip.onclick = win ? descend : result;
   skip.focus();
-  const start = performance.now();
   const shots = win ? [
     ['24 Aralık 2026 · Aurora-26', 'Mürettebat onarılan kapsüle doğru yürüyor.', '“Aurora-26, kalkış izni verildi. İyi yolculuklar!”'],
     ['25 Aralık 2026 · Dünya', 'Mira ve babası eve dönen astronota sarılıyor.', '“Anne! Tam zamanında geldin!”'],
@@ -1476,6 +1524,7 @@ function playEpilogue(result, win) {
       endAnim = requestAnimationFrame(frame);
       return;
     }
+    if (win && !landed && t >= 4.5) { descend(); return; }
     if (t >= epilogueDuration(win)) { result(); return; }
     const shot = t < 4.5 ? 0 : t < 8 ? 1 : 2;
     if (shot !== lastShot) {
@@ -1506,6 +1555,8 @@ function runSky(win) {
     earth.width = earth.height = 256;
     paintEarth(earth.getContext('2d'));
   }
+  const village = new Image();
+  if (win) village.src = 'assets/land_sky.jpg';
   const t0 = performance.now();
   const loop = (now) => {
     const W = (cv.width = cv.clientWidth), H = (cv.height = cv.clientHeight);
@@ -1519,25 +1570,14 @@ function runSky(win) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(earth, Math.round(x-size/2), Math.round(y-size/2), size, size);
     } else {
-      const ex = W * 0.5, ey = H + H * 0.55, er = H * 0.85;
-      const g = ctx.createRadialGradient(ex - er * 0.3, ey - er * 0.4, er * 0.1, ex, ey, er);
-      g.addColorStop(0, '#5fb6ff'); g.addColorStop(0.6, '#1d5bbf'); g.addColorStop(1, '#0b2366');
-      ctx.fillStyle = '#5fd4ff22'; ctx.beginPath(); ctx.arc(ex, ey, er + 18, 0, 6.283); ctx.fill();
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, ey, er, 0, 6.283); ctx.fill();
-      const q = Math.min(1, (t / 7) % 1.15);
-      const x = W * (0.97 - 0.12 * q), y = H * (0.04 + 0.62 * q * q);
-      const ang = Math.atan2(H * 1.24 * q + 1, -W * 0.12);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(ang - Math.PI / 2); ctx.scale(1.8, 1.8);
-      ctx.fillStyle = '#ffb54766'; ctx.beginPath(); ctx.ellipse(0, -26, 6, 22 + Math.sin(t * 25) * 4, 0, 0, 6.283); ctx.fill();
-      ctx.fillStyle = '#ffd257'; ctx.beginPath(); ctx.ellipse(0, -14, 4, 9, 0, 0, 6.283); ctx.fill();
-      ctx.fillStyle = '#eef2ff'; ctx.beginPath(); ctx.moveTo(-9, -6); ctx.lineTo(9, -6); ctx.lineTo(5, 14); ctx.lineTo(-5, 14); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#ff7a3d'; ctx.beginPath(); ctx.moveTo(-5, 14); ctx.lineTo(5, 14); ctx.lineTo(0, 24); ctx.fill();
-      ctx.fillStyle = '#5fd4ff'; ctx.beginPath(); ctx.arc(0, 4, 3, 0, 6.283); ctx.fill();
-      ctx.restore();
+      // köyün üstüne yağan kar
+      const iw = village.naturalWidth, ih = village.naturalHeight, k = Math.max(W / iw, H / ih);
+      ctx.imageSmoothingEnabled = false;
+      if (iw) ctx.drawImage(village, (W - iw * k) / 2, H - ih * k, iw * k, ih * k);
       ctx.fillStyle = '#ffffffcc';
       for (const s of sn) { s[1] += s[2] * 0.0015; if (s[1] > 1) s[1] = 0; ctx.beginPath(); ctx.arc(s[0] * W + Math.sin(t + s[2] * 5) * 8, s[1] * H, s[2], 0, 6.283); ctx.fill(); }
     }
-    if (!reduced) endAnim = requestAnimationFrame(loop);
+    if (!reduced || (win && !village.complete)) endAnim = requestAnimationFrame(loop);
   };
   endAnim = requestAnimationFrame(loop);
 }
@@ -1565,7 +1605,7 @@ function frame(now) {
       const k = Math.min(1, dt * 12);
       p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k;
     }
-    p.el.hidden = p.room !== P?.room;
+    p.el.hidden = p.room !== P?.room || LANDING_ROOMS.includes(p.room);
     if (p.hose && (p.el.hidden || p.room !== 'outside')) dropHose(p);
     if (!p.el.hidden) drawWalker(p, dt);
   }
