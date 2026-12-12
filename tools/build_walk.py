@@ -1,12 +1,13 @@
-# Tek bir astronot sprite'ından 4 kareli yürüme sprite sheet'i üretir:
-#   0: adım A (orijinal)  1: geçiş  2: adım B (bacaklar aynalanmış)  3: geçiş
-# Kullanım: python3 tools/build_walk.py girdi.png cikti.png KALCA_Y BACAK_MERKEZ_X [--golgesiz]
+# Tek bir astronot sprite'ından 8 kareli sprite sheet üretir:
+#   yürüme  0: adım A (orijinal)  1: geçiş  2: adım B (bacaklar aynalanmış)  3: geçiş
+#   bekleme 4: nefes ver  5: nefes alıyor (gövde +1)  6: nefes dolu (gövde +1, kask +2)  7: nefes veriyor
+# Kullanım: python3 tools/build_walk.py girdi.png cikti.png KALCA_Y BACAK_MERKEZ_X BOYUN_Y [--golgesiz]
 from PIL import Image
 import numpy as np
 import sys
 
 src = Image.open(sys.argv[1]).convert('RGBA')
-HIP, CX = int(sys.argv[3]), int(sys.argv[4])
+HIP, CX, NECK = int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
 if '--golgesiz' in sys.argv:
     # haritadan gelen ayak gölgesini temizle (gölgeyi CSS çiziyor)
     a = np.asarray(src).copy()
@@ -56,9 +57,32 @@ def frame(leg_img, lift):
     f.alpha_composite(body, (0, TOP - lift))
     return f
 
+def standing(l):
+    # iki ayak da yerde, yan yana
+    left, right = split(l, CX)
+    out = Image.new('RGBA', l.size)
+    out.alpha_composite(left, (4, 0)); out.alpha_composite(right, (-4, 0))
+    return out
+
+helmet = src.crop((0, 0, W, NECK))
+torso = src.crop((0, NECK, W, HIP))
+
+def breath(body_up, helmet_up):
+    # gövde (omuz-kalça) yukarı kalkar, kask biraz daha; aradaki boşluk boyun satırı uzatılarak doldurulur
+    f = Image.new('RGBA', (W, H + TOP))
+    f.alpha_composite(standing(legs), (0, HIP - OV + TOP))
+    ty = NECK + TOP - body_up
+    f.alpha_composite(torso, (0, ty))
+    neck_row = torso.crop((0, 0, W, 1))
+    for k in range(helmet_up - body_up):
+        f.alpha_composite(neck_row, (0, ty - 1 - k))
+    f.alpha_composite(helmet, (0, TOP - helmet_up))
+    return f
+
 mir = mirror(legs)
-frames = [frame(legs, 0), frame(passing(legs, True), 1), frame(mir, 0), frame(passing(mir, False), 1)]
-sheet = Image.new('RGBA', (W * 4, H + TOP))
+frames = [frame(legs, 0), frame(passing(legs, True), 1), frame(mir, 0), frame(passing(mir, False), 1),
+          breath(0, 0), breath(1, 1), breath(1, 2), breath(1, 1)]
+sheet = Image.new('RGBA', (W * len(frames), H + TOP))
 for i, f in enumerate(frames):
     sheet.alpha_composite(f, (i * W, 0))
 sheet.save(sys.argv[2])

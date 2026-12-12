@@ -432,14 +432,23 @@ function showPatch(id, on) {
 function renderAll(force) { if (force) ui.sig = {}; renderHUD(); }
 
 // ---------------- yürüyen astronotlar ----------------
-// Kare: 0 adım A · 1 geçiş · 2 adım B · 3 geçiş. Her ~11 px yürüyüşte bir kare ilerler.
+// Yürüme kareleri 0-3 (adım A, geçiş, adım B, geçiş): her ~11 px yürüyüşte bir kare ilerler.
+// Bekleme kareleri 4-7 (nefes ver, nefes alıyor, nefes dolu, nefes veriyor): zamana bağlı, ~2,4 sn'lik döngü.
 const STEP_PX = 11;
+const BREATH = [[4, 0.8], [5, 0.45], [6, 0.7], [7, 0.45]];
+const BREATH_LEN = BREATH.reduce((a, [, d]) => a + d, 0);
+function idleFrame(t) {
+  let x = t % BREATH_LEN;
+  for (const [f, d] of BREATH) { if (x < d) return f; x -= d; }
+  return 4;
+}
 const pEl = $('#player'), prompt = $('#prompt');
 pEl.querySelector('.spr').style.backgroundImage = 'url(assets/astronaut_walk.png)';
 const PLAYER_CFG = { w: 65, h: 80, face: 1 };
 
-function drawWalker(el, o, cfg) {
-  const frame = o.moving ? Math.floor(o.dist / STEP_PX) % 4 : 1;
+function drawWalker(el, o, cfg, dt = 0) {
+  o.idleT = o.moving ? 0 : (o.idleT ?? Math.random() * BREATH_LEN) + (reduced ? 0 : dt);
+  const frame = o.moving ? Math.floor(o.dist / STEP_PX) % 4 : idleFrame(o.idleT);
   const bob = o.moving && frame % 2 === 1 ? -1 : 0;
   el.style.transform = `translate(${o.x - cfg.w / 2}px, ${o.y - cfg.h + bob}px)`;
   const spr = el.firstElementChild.nextElementSibling;
@@ -457,7 +466,7 @@ function puff(x, y) {
   $('#puffs').appendChild(d);
   setTimeout(() => d.remove(), 520);
 }
-function drawPlayer() { drawWalker(pEl, P, PLAYER_CFG); }
+function drawPlayer(dt) { drawWalker(pEl, P, PLAYER_CFG, dt); }
 
 // mürettebat: odalarında devriye gezer, siz yaklaşınca durup size döner
 const npcs = {};
@@ -493,7 +502,7 @@ function stepCrew(dt, frozen) {
       }
     }
     CREW[k].pos.x = n.x; CREW[k].pos.y = n.y;
-    drawWalker(n.el, n, n.cfg);
+    drawWalker(n.el, n, n.cfg, dt);
   }
 }
 function updatePrompt() {
@@ -606,7 +615,7 @@ function frame(now) {
     }
     if (!ui.modal && !ui.paused) stepPlayer(P, keys, dt);
   }
-  drawPlayer();
+  drawPlayer(dt);
   stepCrew(dt, !ui.started || ui.paused || !!ui.modal && ui.modal.type !== 'crew' || S.failed || S.launched);
   updatePrompt();
   snow(dt);

@@ -92,9 +92,9 @@ kbd { font: 12px var(--px); background: var(--panel2); border: 1px solid var(--l
 .tag .pb i { display: block; height: 100%; background: var(--amber); }
 
 /* player */
-/* yürüyen astronotlar: 4 kareli sprite sheet (adım A, geçiş, adım B, geçiş) */
+/* astronotlar: 8 kareli sprite sheet. 0-3 yürüme (adım A, geçiş, adım B, geçiş), 4-7 bekleme (nefes döngüsü) */
 .walker { position: absolute; left: 0; top: 0; width: var(--w); height: var(--h); pointer-events: none; will-change: transform; }
-.walker .spr { position: absolute; inset: 0; background: 0 0 / calc(var(--w) * 4) var(--h) no-repeat; image-rendering: pixelated; transform-origin: 50% 100%; }
+.walker .spr { position: absolute; inset: 0; background: 0 0 / calc(var(--w) * 8) var(--h) no-repeat; image-rendering: pixelated; transform-origin: 50% 100%; }
 .walker .shadow { position: absolute; left: 50%; bottom: -3px; width: 40px; height: 10px; margin-left: -20px; border-radius: 50%; background: #0a1450; opacity: .5; }
 .walker .note { position: absolute; left: 70%; top: -8px; font: 700 20px var(--px); color: var(--gold); text-shadow: 0 2px 0 #7a5a00; animation: note 2.2s ease-in-out infinite; }
 @keyframes note { 0% { transform: translate(0, 4px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(10px, -16px); opacity: 0; } }

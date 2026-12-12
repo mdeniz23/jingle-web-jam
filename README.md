@@ -4,7 +4,7 @@
 
 24 Aralık 2026, 22:00 UTC. Aurora-26 istasyonunda güç dağıtımı, yaşam destek ve yönelim sistemleri arızalandı ve otomatik kalkış izni kilitlendi. Dört astronotun Noel sabahı 06:00'da evde olması gerekiyor. Dönüş yolculuğu 120 dakika sürdüğü için onarım ve ayrılış için **360 simülasyon dakikası** var.
 
-Oyuncu, Dünya'daki görev kontrol ekibi adına **Komutan Ada**'yı yönetir. Astronotlar adım adım yürür (4 kareli yürüme animasyonu, adım tozu); Deniz ve Dr. Elif odalarında devriye gezer, yanlarına gidince durup size döner, Pilot Mert konsolda çalışır. İstasyonda yürür, modüllere girer, sensörleri ve kayıtları okuyup arızayı teşhis eder, micro-botlara görev atar ve onarım prosedürünü (bulmacayı) çözer. Her onarım **dönüş kapsülünün üzerinde görünür**: açık kapak kapanır, O₂ sızıntısı durur, burun ve kanat düzelir, uyarı ışığı yeşile döner.
+Oyuncu, Dünya'daki görev kontrol ekibi adına **Komutan Ada**'yı yönetir. Astronotlar adım adım yürür (4 kareli yürüme, adım tozu), dururken nefes alıp verir (4 kareli bekleme döngüsü); Deniz ve Dr. Elif odalarında devriye gezer, yanlarına gidince durup size döner, Pilot Mert konsolda çalışır. İstasyonda yürür, modüllere girer, sensörleri ve kayıtları okuyup arızayı teşhis eder, micro-botlara görev atar ve onarım prosedürünü (bulmacayı) çözer. Her onarım **dönüş kapsülünün üzerinde görünür**: açık kapak kapanır, O₂ sızıntısı durur, burun ve kanat düzelir, uyarı ışığı yeşile döner.
 
 ## Hızlı başlangıç
 
@@ -85,17 +85,28 @@ js/puzzles.js         # güç yönlendirme, boru hattı, yıldız izleyici
 js/main.js            # arayüz, oyun döngüsü, pencereler, final
 assets/station.png    # harita (oyuncu, Deniz, Elif, saat silinmiş)
 assets/astronaut.png  # oyuncu sprite'ı (haritadan kesildi)
-assets/*_walk.png     # 4 kareli yürüme sprite sheet'leri (oyuncu, Deniz, Elif)
+assets/*_walk.png     # 8 kareli sprite sheet'ler: 0-3 yürüme, 4-7 bekleme/nefes (oyuncu, Deniz, Elif)
 assets/crew_*.png     # mürettebat sprite'ları (haritadan kesildi)
 assets/fix_*.png      # kapsül onarım katmanları
 tools/build_assets.py # onarım katmanlarını üretir
 tools/extract_npcs.py # mürettebatı haritadan keser, yerlerini zeminle doldurur
-tools/build_walk.py   # tek sprite'tan yürüme animasyonu (adım A, geçiş, adım B, geçiş)
+tools/build_walk.py   # tek sprite'tan yürüme + nefes alma animasyonu üretir
 tests/engine.test.js  # simülasyon testleri
 .github/workflows/pages.yml  # main'e push → test → GitHub Pages
 ```
 
 > Haritanın şimdiki hali ekran görüntüsünden kesildi (1160×665). Orijinal yüksek çözünürlüklü görsel `assets/station.png` yerine konursa `world.js` ve `data.js` içindeki koordinatlar aynı oranla ölçeklenmeli. Daha kolay yol, yeni görseli 1160×665'e küçültmek.
+
+### Animasyon kareleri
+
+| Kare | Yürüme (mesafeye bağlı, ~11 px'te bir) | Kare | Bekleme (zamana bağlı, ~2,4 sn döngü) |
+|---|---|---|---|
+| 0 | Adım A: sağ ayak önde | 4 | Nefes verilmiş (0,8 sn) |
+| 1 | Geçiş: ayaklar yan yana, gövde +1 px | 5 | Nefes alıyor: gövde +1 px (0,45 sn) |
+| 2 | Adım B: sol ayak önde | 6 | Nefes dolu: gövde +1, kask +2 px (0,7 sn) |
+| 3 | Geçiş | 7 | Nefes veriyor: gövde +1 px (0,45 sn) |
+
+Yeni bir karakter eklemek için: `python3 tools/build_walk.py sprite.png cikti.png KALCA_Y BACAK_MERKEZ_X BOYUN_Y`.
 
 ## Ekip ve GitHub akışı (3 kişi)
 
