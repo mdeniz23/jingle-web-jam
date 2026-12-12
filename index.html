@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A pixel-art space station mission-control game set on Christmas Eve, playable alone or by up to four players on different computers joining with a room code. Astronauts spawn in the middle of the station, walk to power, oxygen and navigation modules, assign micro-bots, solve repair puzzles and watch the damaged return capsule get repaired before the launch window closes. Snow, winter lights and family messages give it a holiday escape-room feel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=11">
+<link rel="stylesheet" href="css/style.css?v=12">
 </head>
 <body>
 <header class="top">
@@ -72,48 +72,68 @@
   </div>
 </div>
 
-<!-- açılış: oyun modu seçimi -->
-<div id="intro" class="overlay">
-  <div class="dialog intro">
-    <h2>Mürettebat Noel'de evde olmalı.</h2>
-    <div class="modes">
-      <div class="mode">
-        <h3>Ekip kur</h3>
-        <button id="btn-host" class="primary">Oda aç</button>
-      </div>
-      <div class="mode">
-        <h3>Ekibe katıl</h3>
-        <form id="join-form" class="join">
-          <label for="join-code" class="sr">Oda kodu</label>
-          <input id="join-code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD" required>
-          <button class="primary" type="submit">Katıl</button>
-        </form>
-      </div>
-      <div class="mode solo">
-        <h3>Tek başına</h3>
-        <button id="btn-solo" class="ghost-btn">Başla</button>
-      </div>
+<!-- ana ekran -->
+<div id="home" class="home">
+  <div class="home-art">
+    <img src="assets/home.jpg" alt="Aurora-26 Eve Dönüş: karlı bir tepede dört astronot, kuzey ışıkları altında Dünya'ya uçan roket">
+    <button id="btn-create" class="hot hot-create" aria-label="Oda kur"></button>
+    <button id="btn-joinopen" class="hot hot-join" aria-label="Odaya katıl"></button>
+    <button id="btn-howto" class="hot hot-howto" aria-label="Nasıl oynanır?"></button>
+    <button id="btn-sound" class="sound" aria-pressed="false" aria-label="Müziği aç"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="w" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="m" d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+
+    <form id="panel-create" class="home-panel" hidden>
+      <h2>Oda kur</h2>
+      <label for="name-create">Adın</label>
+      <input id="name-create" maxlength="14" autocomplete="nickname" placeholder="Örn. Musab" required>
+      <div class="row"><button type="button" class="ghost-btn back">Geri</button><button class="primary" type="submit">Odayı kur</button></div>
+    </form>
+    <form id="panel-join" class="home-panel" hidden>
+      <h2>Odaya katıl</h2>
+      <label for="name-join">Adın</label>
+      <input id="name-join" maxlength="14" autocomplete="nickname" placeholder="Örn. Arda" required>
+      <label for="join-code">Oda kodu</label>
+      <input id="join-code" class="code-in" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD" required>
+      <div class="row"><button type="button" class="ghost-btn back">Geri</button><button class="primary" type="submit">Katıl</button></div>
+    </form>
+    <div id="panel-howto" class="home-panel wide" hidden>
+      <h2>Nasıl oynanır?</h2>
+      <ol>
+        <li>Tek başına başla veya oda kurup kodu arkadaşlarınla paylaş. En fazla dört kişi oynayabilirsiniz.</li>
+        <li><kbd>WASD</kbd> veya ok tuşlarıyla yürü. Bir modüle yaklaşınca <kbd>E</kbd> ile aç.</li>
+        <li>Güç devresini tamamla. O₂ tüplerindeki buzu basılı tutarak erit, tüpleri doldururken vanayı yeşilde bırak.</li>
+        <li>Yönelimi düzelt, kapsülde son kontrolü başlat ve süre bitmeden kalkış yap.</li>
+      </ol>
+      <div class="row"><button type="button" class="ghost-btn back">Geri</button><button type="button" class="primary" id="btn-solo">Tek başına dene</button></div>
     </div>
-    <p id="intro-msg" class="note" aria-live="polite"></p>
-    <p class="keys">Yürü <kbd>WASD</kbd> / <kbd>← ↑ ↓ →</kbd> · Aç <kbd>E</kbd></p>
+    <p id="intro-msg" class="home-msg" aria-live="polite"></p>
   </div>
 </div>
 
-<!-- lobi: ev sahibinin paylaşacağı kod -->
-<div id="lobby" class="overlay" hidden>
+<!-- lobi: oyuncular katıldıkça işaretlenir, odayı açan başlatır -->
+<div id="lobby" class="overlay lobby-wrap" hidden>
   <div class="dialog lobby">
-    <button class="x" id="lobby-close" aria-label="Kapat">×</button>
-    <h2 id="lobby-title">Oda kodu</h2>
+    <button id="lobby-close" class="x" aria-label="Lobiyi kapat" hidden>×</button>
     <div class="lobby-grid">
       <div>
+        <p class="lobby-k">Oda kodu</p>
         <p class="code" id="lobby-code">····</p>
         <p class="url" id="lobby-url"></p>
         <button class="ghost-btn" id="copy-url">Bağlantıyı kopyala</button>
-        <ul id="lobby-list" class="lobby-list"></ul>
       </div>
       <div class="qr" id="lobby-qr" aria-label="Katılma bağlantısının QR kodu"></div>
     </div>
-    <div class="actions"><button id="btn-begin" class="primary">Görevi başlat</button></div>
+    <h3>Mürettebat</h3>
+    <ul id="lobby-list" class="slots"></ul>
+    <div class="actions"><button id="btn-begin" class="primary">Görevi başlat</button><span class="note" id="lobby-note"></span></div>
+  </div>
+</div>
+
+<!-- hikâye tanıtımı: başlatınca herkese gösterilir, sonra oyun başlar -->
+<div id="story" class="story" hidden>
+  <div class="story-in">
+    <p class="story-date">24 Aralık 2026 · 22:00 UTC</p>
+    <div id="story-text" class="story-text" aria-live="polite"></div>
+    <button id="story-skip" class="ghost-btn">Atla</button>
   </div>
 </div>
 
@@ -122,8 +142,8 @@
   <div class="dialog end" id="end-body"></div>
 </div>
 
-<script src="js/vendor/mqtt.min.js?v=11"></script>
-<script src="js/vendor/qrcode.js?v=11"></script>
-<script type="module" src="js/main.js?v=11"></script>
+<script src="js/vendor/mqtt.min.js?v=12"></script>
+<script src="js/vendor/qrcode.js?v=12"></script>
+<script type="module" src="js/main.js?v=12"></script>
 </body>
 </html>

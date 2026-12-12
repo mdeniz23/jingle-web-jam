@@ -25,9 +25,16 @@ npm test             # simülasyon kuralları testleri
   Diğer bilgisayarlar:    http://192.168.1.23:5173/
 ```
 
-Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=11` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
+Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=12` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
 
 `index.html`'e çift tıklamak çalışmaz (tarayıcı ES modüllerini dosyadan yüklemez); oyunu her zaman bir sunucudan açın.
+
+## Ekranlar
+
+1. **Ana ekran:** *Oda Kur*, *Odaya Katıl*, *Nasıl Oynanır?* ve müzik düğmesi. Oda kurarken ve katılırken yalnız bir **ad** sorulur; hesap, şifre ya da kayıt yoktur (yarışma kuralı).
+2. **Lobi:** oda kodu, katılma adresi ve QR. Dört mürettebat yuvası var; katılan her oyuncunun yuvası adıyla dolar ve **✓** alır. Görevi yalnız odayı kuran başlatır.
+3. **Hikâye:** başlatınca herkeste aynı anda daktilo efektiyle kısa bir tanıtım yazısı akar; odayı kuran *Atla* diyebilir. Bitince süre işlemeye başlar.
+4. **Oyun** · Görev ilerlemesi ve kalan süre haritanın üstünde görünür. Görev sayacına basarak kalan işleri, oda koduna basarak davet bağlantısını açabilirsin.
 
 ## Çok oyunculu: diğer bilgisayarlar nasıl bağlanır?
 
@@ -43,7 +50,7 @@ Claude'daki önizleme sayfası tarayıcı kısıtlamaları yüzünden oda açama
 
 Adımlar:
 
-1. Ev sahibi oyunu açar → **Oda aç**. Ekranda 4 harfli kod (ör. `ZFTX`), katılma adresi ve QR kod çıkar.
+1. Ev sahibi oyunu açar → **Oda kur**. Ekranda 4 harfli kod (ör. `ZFTX`), katılma adresi ve QR kod çıkar.
 2. Diğer bilgisayarlar ya da telefonlar o adresi açar, kodu girip **Katıl**'a basar veya QR'ı okutur.
 3. Her katılan sıradaki rolü alır (Deniz → Dr. Elif → Pilot Mert) ve **ortada belirir**. En fazla 4 kişi.
 4. Ev sahibi **Görevi başlat** dediğinde süre işlemeye başlar. Geç katılan da ortada belirir.
@@ -61,7 +68,7 @@ Adımlar:
 
 1. Sunum bilgisayarında `npm start`. macOS "node gelen bağlantıları kabul etsin mi?" diye sorarsa **İzin Ver**.
 2. Ekibin tüm cihazları **aynı ağa** bağlansın. Yarışma Wi-Fi'ı cihazları birbirinden yalıtabilir, en garantisi sunum bilgisayarını bir **telefon hotspot'una** bağlayıp diğerlerini de oraya bağlamak.
-3. Sunum bilgisayarı tarayıcıda `http://localhost:5173` → **Oda aç**. Lobideki adres ve QR otomatik olarak ağ adresini (`http://192.168…:5173`) gösterir.
+3. Sunum bilgisayarı tarayıcıda `http://localhost:5173` → **Oda kur**. Lobideki adres ve QR otomatik olarak ağ adresini (`http://192.168…:5173`) gösterir.
 4. Diğerleri QR'ı okutur ya da adresi yazar → kodu girer → ortada belirir.
 5. Prova: sunumdan önce aynı düzenle bir kez deneyin. B planı: **Tek başına** modu.
 
@@ -183,7 +190,7 @@ Oyuncu için kullanılan değerler: `55 29 32 --durus sag --yakin 3`.
 ## 5 dakikalık sunum akışı
 
 1. **(0:00–0:40) Problem:** 22:00 UTC, üç arıza, 360 dakika, kilitli kalkış izni.
-2. **(0:40–1:10) Ekibi çağır:** projektörde **Oda aç** → kod ve QR. Takım arkadaşları (isterse jüri) katılır, astronotlar ortada belirir.
+2. **(0:40–1:10) Ekibi çağır:** projektörde **Oda kur** → kod ve QR. Takım arkadaşları (isterse jüri) katılır, astronotlar ortada belirir.
 3. **(1:10–3:45) Canlı demo:** NOVA önerisi → Deniz devre kartını döşer ve 12 kW kararını verir (iletişim mi Noel ışıkları mı?) → Elif aynı anda O₂ tüplerini çözüp doldurur → yanlış robot/parça uyarısı → paralel botlar → yönelim bağımlılığı → kapsül adım adım düzelir → aile mesajları gelir → kalkış.
 4. **(3:45–4:30) Teknik:** saf simülasyon motoru ve testler, sunucusuz çok oyunculu (ev sahibi doğrular, herkese yayınlar), erişilebilirlik.
 5. **(4:30–5:00) Final:** "Mürettebat Noel sabahı evde!" ekranı.

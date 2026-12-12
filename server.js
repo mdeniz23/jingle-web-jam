@@ -12,11 +12,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
+const localOnly = process.env.AURORA_LOCAL_ONLY === '1';
 const PORT = Number(process.env.PORT) || 5173;
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.md': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.json': 'application/json', '.md': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml' };
 
-const lanUrls = () => Object.values(os.networkInterfaces()).flat()
+const lanUrls = () => localOnly ? [] : Object.values(os.networkInterfaces()).flat()
   .filter((i) => i && i.family === 'IPv4' && !i.internal)
   .map((i) => `http://${i.address}:${PORT}/`);
 
@@ -81,9 +82,10 @@ wss.on('connection', (ws) => {
   });
 });
 
-server.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, localOnly ? '127.0.0.1' : '0.0.0.0', () => {
   console.log('\nAurora-26 sunucusu çalışıyor.\n');
   console.log(`  Bu bilgisayar:          http://localhost:${PORT}/`);
+  if (localOnly) return;
   const lan = lanUrls();
   if (lan.length) lan.forEach((u) => console.log(`  Diğer bilgisayarlar:    ${u}`));
   else console.log('  Ağ adresi bulunamadı: Wi-Fi\'a ya da hotspot\'a bağlı mısınız?');
