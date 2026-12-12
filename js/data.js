@@ -43,6 +43,7 @@ export const MODULES = {
     name: 'Güç Dağıtım Modülü', short: 'Güç', skill: 'power',
     minutes: 40, battery: 25, needs: { sigorta: 1, kablo: 1 }, deps: [],
     zone: { x: 85, y: 375, w: 210, h: 120 }, label: { x: 190, y: 370 },
+    auto: true, // robot ve parçalar hazır gelir, oyuncu yalnızca devreyi çözer
     puzzle: 'power', crew: 'deniz', fix: ['fix_hatch'],
     sensors: [
       ['Ana bara (Bus-A) gerilimi', '118 V', 'ok'],
@@ -106,13 +107,35 @@ export const ROCKET = {
 // Güç yönlendirme bulmacası: yedek kapasite 12 kW
 export const POWER_LINES = [
   { id: 'life', label: 'Yaşam destek', kw: 4, critical: true },
-  { id: 'nav', label: 'Yönelim konsolu', kw: 3, critical: true },
+  { id: 'nav', label: 'Yönelim konsolu', short: 'Yönelim', kw: 3, critical: true },
   { id: 'capsule', label: 'Kapsül şarjı', kw: 3, critical: true },
-  { id: 'lab', label: 'Laboratuvar', kw: 5 },
-  { id: 'comms', label: 'İletişim (aile mesajları)', kw: 2 },
-  { id: 'lights', label: 'Noel ışıkları', kw: 1 },
+  { id: 'lab', label: 'Laboratuvar', short: 'Lab', kw: 5, faulty: true }, // izolasyon hatası: enerji verilirse kısa devre
+  { id: 'comms', label: 'İletişim (aile mesajları)', short: 'İletişim', kw: 2 },
+  { id: 'lights', label: 'Noel ışıkları', short: 'Işıklar', kw: 1 },
 ];
 export const POWER_CAP = 12;
+
+// Devre kartı: oyuncu kaynaktan çıkışlara hat döşer. Yönler: N üst, E sağ, S alt, W sol.
+export const CIRCUIT = {
+  cols: 5, rows: 3,
+  source: { at: '0,1', side: 'W' },
+  outputs: {                       // hangi hücrenin hangi kenarı hangi hattı besler
+    life: { at: '4,0', side: 'E' },
+    nav: { at: '4,1', side: 'E' },
+    capsule: { at: '4,2', side: 'E' },
+    comms: { at: '2,0', side: 'N' },
+    lights: { at: '2,2', side: 'S' },
+    lab: { at: '3,2', side: 'S' },
+  },
+  fixed: { '0,1': 'WE', '3,0': 'WE', '3,1': 'WE', '3,2': 'WES' }, // lehimli; 3,2 tuzak: kapsüle kısa yol ama labı da besler
+  closed: ['0,0', '1,0', '0,2', '1,2'], // yuva yok
+  pieces: {                        // tepsideki parçalar
+    I: { label: 'Düz', ports: 'WE', qty: 3 },
+    L: { label: 'Köşe', ports: 'NE', qty: 2 },
+    T: { label: 'Üçlü', ports: 'WES', qty: 3 },
+    X: { label: 'Dörtlü', ports: 'NESW', qty: 1 },
+  },
+};
 
 export const CREW = {
   ada: { name: 'Komutan Ada', role: 'Görev komutanı (siz yönetiyorsunuz)' },

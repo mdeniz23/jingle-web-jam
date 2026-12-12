@@ -42,7 +42,7 @@ Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama karar
 
 | Modül | Robot | Süre / Batarya | Parçalar | Prosedür | Kapsülde görünen |
 |---|---|---|---|---|---|
-| Güç Dağıtım | SPARK | 40 dk / 25 | Sigorta + Kablo | **Güç yönlendirme:** 12 kW yedek kapasiteye hangi hatlar sığar? Lab hattı açık kalırsa sigorta tekrar atar. İletişim (aile mesajları) ile Noel ışıklarından biri seçilir. | Açık kapak kapanır |
+| Güç Dağıtım | SPARK | 40 dk / 25 | Sigorta + Kablo | **Devre kartı:** parçaları 7 yuvaya takıp döndürerek bataryayı sağdaki üç çıkışa bağla (hedef süre ~2 dk). Arızalı laba enerji gitmemeli. Kalan 2 kW isteğe bağlı: iletişim (aile mesajları) ya da Noel ışıkları. Devre yanlışsa onarım başlamaz. Robot ve parçalar bu görevde hazır gelir. | Açık kapak kapanır |
 | Yaşam Destek | PATCH | 45 dk / 30 | Conta + Valf | **Boru hattı:** boruları döndürüp O₂ tankını kabine bağla | Gaz sızıntısı durur |
 | Yönelim | SCOUT | 35 dk / 20 | Jiroskop | **Yıldız izleyici:** pitch/yaw/roll ile Polaris'e hizala (±2°). **Güce bağımlı.** | Burun ve kanat onarılır, duman biter |
 | Kapsül | SCOUT | 15 dk / 10 | — | Son doğrulama + kalkış kontrol listesi | Uyarı ışığı yeşile döner |
@@ -69,7 +69,7 @@ Kazanma: tüm kalkış koşulları yeşil + kalkış izni.
 | Problem çözümü ve strateji (%25) | Kayıtlardan teşhis, parça seçimi, bağımlılık (güç → yönelim), paralel bot planlama, enerji/şarj ödünleşimi, NOVA önceliklendirmesi |
 | UX / UI (%25) | Tek ekranda harita + HUD + kalkış kontrol listesi; her geçersiz işlem nedeniyle açıklanır; klavye ve fare; görünür odak; `prefers-reduced-motion` desteği |
 | Özgünlük (%15) | Onarımlar kapsülün görüntüsünü adım adım değiştirir; yürünebilir pixel-art istasyon; aile mesajları güç planındaki bir seçime bağlı |
-| Teknik işlevsellik (%15) | Arayüzden bağımsız saf simülasyon motoru (`engine.js`), `node --test` ile 10 test, sıfırlama, sabit adımlı zaman |
+| Teknik işlevsellik (%15) | Arayüzden bağımsız saf simülasyon motoru (`engine.js`), `node --test` ile 15 test, sıfırlama, sabit adımlı zaman |
 | Noel ve uzay teması (%10) | Kar, girlanda, Noel ışıkları hattı, aile mesajları, Dünya'ya dönüş finali |
 | Sunum (%10) | Aşağıdaki 5 dakikalık akış |
 
@@ -81,7 +81,7 @@ css/style.css         # tema, HUD, harita katmanları, bulmacalar
 js/data.js            # senaryo: tüm sayılar, sensörler, kayıtlar, mürettebat
 js/engine.js          # simülasyon motoru: advance(), kurallar, doğrulama, NOVA
 js/world.js           # yürünebilir alanlar, A* yol bulma, oyuncu hareketi
-js/puzzles.js         # güç yönlendirme, boru hattı, yıldız izleyici
+js/puzzles.js         # devre kartı, boru hattı, yıldız izleyici
 js/main.js            # arayüz, oyun döngüsü, pencereler, final
 assets/station.png    # harita (oyuncu, Deniz, Elif, saat silinmiş)
 assets/astronaut.png  # oyuncu sprite'ı (haritadan kesildi)
@@ -136,6 +136,6 @@ Kullandığımız değerler: oyuncu `55 29 32 --durus sag --yakin 3`, Deniz `48 
 
 1. **(0:00–0:40) Problem:** 22:00 UTC, üç arıza, 360 dakika, kilitli kalkış izni.
 2. **(0:40–1:30) Çözüm fikri:** yürünebilir istasyon, her onarımın kapsülde görünmesi, NOVA.
-3. **(1:30–3:45) Canlı demo:** NOVA önerisi → güç modülünde 12 kW kararı (iletişim mi Noel ışıkları mı?) → yanlış robot/parça uyarısı → paralel botlar → yönelim bağımlılığı → kapsülün düzelmesi → kalkış.
+3. **(1:30–3:45) Canlı demo:** NOVA önerisi → devre kartında 12 kW kararı (iletişim mi Noel ışıkları mı?) → yanlış robot/parça uyarısı → paralel botlar → yönelim bağımlılığı → kapsülün düzelmesi → kalkış.
 4. **(3:45–4:30) Teknik:** saf simülasyon motoru, testler, veri odaklı senaryo, erişilebilirlik.
 5. **(4:30–5:00) Final:** aile mesajları ve "Mürettebat Noel sabahı evde!" ekranı.

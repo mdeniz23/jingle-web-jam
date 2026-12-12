@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/engine.js';
-import { SOLUTION, COLS, ROWS, flow } from '../js/puzzles.js';
+import { SOLUTION, COLS, ROWS, flow, newCircuit, powerFlow, piecesLeft } from '../js/puzzles.js';
+import { CIRCUIT } from '../js/data.js';
 
 const goodPower = { bot: 'SPARK', parts: { sigorta: true, kablo: true }, puzzleOk: true,
   lines: { life: true, nav: true, capsule: true, lab: false, comms: true, lights: false } };
@@ -89,6 +90,53 @@ test('tam görev: tüm koşullar sağlanınca kalkış olur', () => {
   E.advance(s, 30);
   assert.ok(E.canLaunch(s), JSON.stringify(E.launchChecks(s)));
   assert.ok(E.launch(s));
+});
+
+// Devre kartı: 'sütun,satır' → [parça, çeyrek dönüş]
+const BASE = { '1,1': ['I', 0], '2,1': ['T', 2], '2,0': ['L', 1], '4,0': ['I', 0], '4,1': ['T', 0], '4,2': ['L', 0] };
+const COMMS = { ...BASE, '2,0': ['T', 3] };
+const LIGHTS = { ...BASE, '2,1': ['X', 0], '2,2': ['I', 1] };
+function build(layout) {
+  const { cells } = newCircuit();
+  for (const [key, [k, r]] of Object.entries(layout)) {
+    const [c, row] = key.split(',').map(Number);
+    cells[row * CIRCUIT.cols + c] = { k, r };
+  }
+  for (const k of Object.keys(CIRCUIT.pieces)) assert.ok(piecesLeft(cells, k) >= 0, `${k} parçası yetmiyor`);
+  return powerFlow(cells).lines;
+}
+
+test('boş devre kartı onarımı başlatmaz', () => {
+  const s = E.createState();
+  const r = E.startRepair(s, 'power', { ...goodPower, lines: build({}) });
+  assert.equal(r.ok, false);
+  assert.match(r.errors.join(' '), /Enerji bekliyor/);
+  assert.equal(s.modules.power.status, 'broken');
+  assert.equal(s.stock.sigorta, 2);
+});
+
+test('doğru devreler eldeki parçalarla kurulabilir (iletişimli ve ışıklı)', () => {
+  assert.equal(E.checkLines(build(BASE)).length, 0);
+  const a = build(COMMS), b = build(LIGHTS);
+  assert.equal(E.checkLines(a).length, 0);
+  assert.ok(a.comms && !a.lights);
+  assert.equal(E.checkLines(b).length, 0);
+  assert.ok(b.lights && !b.comms);
+  assert.ok(E.startRepair(E.createState(), 'power', { ...goodPower, lines: a }).ok);
+});
+
+test('iletişim ve ışıklar birlikte sığmaz: aşırı yük', () => {
+  assert.match(E.checkLines(build({ ...COMMS, ...LIGHTS, '2,0': COMMS['2,0'] })).join(' '), /Aşırı yük/);
+});
+
+test('ters dönmüş tek parça hattı keser', () => {
+  assert.match(E.checkLines(build({ ...BASE, '4,0': ['I', 1] })).join(' '), /Yaşam destek/);
+});
+
+test('kapsüle kısa yol laboratuvarı da besler: kısa devre', () => {
+  const lines = build({ ...BASE, '2,1': ['X', 0], '2,2': ['L', 0], '4,2': ['I', 0] });
+  assert.ok(lines.capsule && lines.lab);
+  assert.match(E.checkLines(lines).join(' '), /Kısa devre/);
 });
 
 test('boru bulmacasının çözümü kaynağı kabine bağlar', () => {

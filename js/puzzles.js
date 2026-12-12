@@ -1,43 +1,141 @@
 // Üç onarım prosedürü (bulmaca). Her biri bir kapsayıcıya çizilir ve onChange(valid, data) çağırır.
-import { POWER_LINES, POWER_CAP, CALIB_TARGET } from './data.js';
-import { lineLoad } from './engine.js';
+import { POWER_LINES, POWER_CAP, CALIB_TARGET, CIRCUIT } from './data.js';
+import { lineLoad, checkLines } from './engine.js';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-// ---------------- Güç yönlendirme ----------------
+// Bitler: N=1 E=2 S=4 W=8 (boru hattı ve devre kartı ortak kullanır)
+const N = 1, E = 2, S = 4, W = 8;
+const BIT = { N, E, S, W };
+const DIRS = [[N, 0, -1, S], [E, 1, 0, W], [S, 0, 1, N], [W, -1, 0, E]];
+const rot = (m) => ((m << 1) | (m >> 3)) & 15;
+const mask = (ports) => [...ports].reduce((m, d) => m | BIT[d], 0);
+
+// ---------------- Güç devresi ----------------
+// Kart hücreleri: null (boş yuva) veya { k: parça türü, r: 0-3 çeyrek dönüş }
+const C = CIRCUIT;
+export const newCircuit = () => ({ cells: Array(C.cols * C.rows).fill(null), rot: { I: 0, L: 0, T: 0, X: 0 }, pick: 'I' });
+export const copyCells = (cells) => cells.map((p) => p && { ...p });
+export const piecesLeft = (cells, k) => C.pieces[k].qty - cells.filter((p) => p?.k === k).length;
+
+function pieceMask(k, r) {
+  let m = mask(C.pieces[k].ports);
+  for (let i = 0; i < r; i++) m = rot(m);
+  return m;
+}
+export function cellMask(cells, c, r) {
+  const key = `${c},${r}`;
+  if (C.fixed[key]) return mask(C.fixed[key]);
+  const p = cells[r * C.cols + c];
+  return p ? pieceMask(p.k, p.r) : 0;
+}
+
+// Kaynaktan başlayıp birbirine bakan uçları izler; enerjili hücreleri ve beslenen hatları döndürür.
+export function powerFlow(cells) {
+  const at = (key) => cellMask(cells, ...key.split(',').map(Number));
+  const live = new Set();
+  if (at(C.source.at) & BIT[C.source.side]) live.add(C.source.at);
+  for (const key of live) { // Set'e gezerken eklenenler de sıraya girer
+    const [c, r] = key.split(',').map(Number);
+    for (const [bit, dx, dy, back] of DIRS) {
+      const nc = c + dx, nr = r + dy;
+      if (nc < 0 || nr < 0 || nc >= C.cols || nr >= C.rows) continue;
+      if (at(key) & bit && cellMask(cells, nc, nr) & back) live.add(`${nc},${nr}`);
+    }
+  }
+  const lines = {};
+  for (const [id, o] of Object.entries(C.outputs)) lines[id] = live.has(o.at) && !!(at(o.at) & BIT[o.side]);
+  return { live, lines };
+}
+
+function wireSvg(m, live) {
+  const arm = { [N]: 'M30 30V0', [E]: 'M30 30H60', [S]: 'M30 30V60', [W]: 'M30 30H0' };
+  const d = DIRS.filter(([b]) => m & b).map(([b]) => arm[b]).join(' ');
+  return `<svg viewBox="0 0 60 60" aria-hidden="true"><path class="w0" d="${d}"/><path class="w1" d="${d}"/>${live ? `<path class="w2" d="${d}"/>` : ''}<rect class="pad" x="21" y="21" width="18" height="18" rx="3"/></svg>`;
+}
+
 export function powerPuzzle(el, ctx, onChange) {
-  const lines = ctx.lines;
-  const draw = () => {
+  const st = ctx.circuit;
+  const cells = st.cells;
+  const line = (id) => POWER_LINES.find((l) => l.id === id);
+  let drag = null; // { k, r, from }
+
+  const put = (i, k, r) => { if (cells[i] || piecesLeft(cells, k) < 1) return; cells[i] = { k, r }; st.rot[k] = r; };
+  const turn = (i) => { cells[i].r = (cells[i].r + 1) % 4; st.rot[cells[i].k] = cells[i].r; };
+
+  const draw = (focus) => {
+    const { live, lines } = powerFlow(cells);
+    const errors = checkLines(lines);
     const load = lineLoad(lines);
-    const pct = Math.min(100, (load / POWER_CAP) * 100);
-    const over = load > POWER_CAP;
+    const cellHtml = cells.map((p, i) => {
+      const c = i % C.cols, r = Math.floor(i / C.cols), key = `${c},${r}`;
+      const pos = `grid-column:${c + 2};grid-row:${r + 2}`;
+      const on = live.has(key);
+      if (C.closed.includes(key)) return '';
+      if (C.fixed[key]) return `<div class="sock fixed ${on ? 'live' : ''}" style="${pos}" role="img" aria-label="Lehimli hat${on ? ', enerjili' : ''}">${wireSvg(mask(C.fixed[key]), on)}</div>`;
+      const what = p ? `${C.pieces[p.k].label}, ${p.r * 90} derece${on ? ', enerjili' : ''}` : 'boş';
+      return `<button class="sock ${p ? 'has' : ''} ${on ? 'live' : ''}" style="${pos}" data-i="${i}" data-f="c${i}" draggable="${!!p}" aria-label="Yuva ${c + 1}-${r + 1}: ${what}">${p ? wireSvg(pieceMask(p.k, p.r), on) : ''}</button>`;
+    }).join('');
+    const outHtml = Object.entries(C.outputs).map(([id, o]) => {
+      const [c, r] = o.at.split(',').map(Number), l = line(id);
+      const pos = { E: [C.cols + 2, r + 2], N: [c + 2, 1], S: [c + 2, C.rows + 2] }[o.side];
+      const state = !lines[id] ? '' : l.faulty ? 'short' : 'live';
+      return `<div class="term ${state} ${l.faulty ? 'faulty' : ''} ${{ N: 'up', S: 'down' }[o.side] || ''}" style="grid-column:${pos[0]};grid-row:${pos[1]}"><b>${esc(l.short || l.label)}</b><span>${l.faulty ? 'arızalı' : l.critical ? 'gerekli' : 'isteğe bağlı'}</span></div>`;
+    }).join('');
     el.innerHTML = `
-      <p class="pz-intro">Yedek batarya en fazla <b>${POWER_CAP} kW</b> taşır. Hangi hatlar açık kalsın?</p>
-      <div class="loadbar ${over ? 'over' : ''}" role="meter" aria-valuemin="0" aria-valuemax="${POWER_CAP}" aria-valuenow="${load}" aria-label="Toplam yük">
-        <span style="width:${pct}%"></span><b>${load} / ${POWER_CAP} kW</b>
+      <p class="pz-intro">Enerjiyi bataryadan sağdaki <b>üç çıkışa</b> ulaştırın. <b class="bad">Lab'a enerji vermeyin.</b></p>
+      <div class="board" style="--cols:${C.cols}">
+        <div class="term src live" style="grid-column:1;grid-row:${+C.source.at.split(',')[1] + 2}"><b>Batarya</b><span>${load} / ${POWER_CAP} kW</span></div>
+        ${cellHtml}${outHtml}
       </div>
-      <div class="lines">
-        ${POWER_LINES.map((l) => {
-          const locked = l.id === 'lab' && ctx.labLocked;
-          return `<button class="line ${lines[l.id] ? 'on' : ''}" role="switch" aria-checked="${!!lines[l.id]}" data-id="${l.id}" ${locked ? 'disabled' : ''}>
-            <span class="sw" aria-hidden="true"></span>
-            <span class="ln">${esc(l.label)}${l.critical ? ' <em>kritik</em>' : ''}${locked ? ' <em class="bad">kilitli</em>' : ''}</span>
-            <span class="kw">${l.kw} kW</span>
-          </button>`;
+      <div class="tray" role="group" aria-label="Devre parçaları">
+        ${Object.entries(C.pieces).map(([k, p]) => {
+          const n = piecesLeft(cells, k);
+          return `<button data-k="${k}" data-f="t${k}" aria-pressed="${st.pick === k}" draggable="${n > 0}" ${n ? '' : 'disabled'}>${wireSvg(pieceMask(k, st.rot[k]), false)}<span>${p.label}<b>× ${n}</b></span></button>`;
         }).join('')}
+        <button data-k="del" data-f="tdel" aria-pressed="${st.pick === 'del'}"><i aria-hidden="true">✂</i><span>Sök</span></button>
       </div>
-      <p class="pz-status ${over ? 'bad' : 'good'}" aria-live="polite">${over ? `Aşırı yük: ${load - POWER_CAP} kW fazla.` : 'Yük kapasite içinde.'}</p>`;
-    el.querySelectorAll('.line').forEach((b) =>
-      b.addEventListener('click', () => { lines[b.dataset.id] = !lines[b.dataset.id]; draw(); }));
-    onChange(!over, { lines: { ...lines } });
+      <p class="note">Parça seçin, boş yuvaya tıklayın. Takılı parçaya tıklayınca döner.</p>
+      <p class="pz-status ${errors.length ? 'bad' : 'good'}" aria-live="polite">${errors[0] || 'Devre tamam!'}</p>`;
+
+    el.querySelectorAll('[data-k]').forEach((b) => {
+      const k = b.dataset.k;
+      b.onclick = () => { st.pick = k; draw(b.dataset.f); };
+      b.ondragstart = (e) => { drag = { k, r: st.rot[k], from: null }; e.dataTransfer.setData('text/plain', k); };
+    });
+    el.querySelectorAll('button.sock').forEach((b) => {
+      const i = +b.dataset.i;
+      const remove = () => { cells[i] = null; draw(b.dataset.f); };
+      b.onclick = () => {
+        if (st.pick === 'del') cells[i] = null;
+        else if (cells[i]) turn(i);
+        else put(i, st.pick, st.rot[st.pick]);
+        draw(b.dataset.f);
+      };
+      b.oncontextmenu = (e) => { e.preventDefault(); remove(); };
+      b.onkeydown = (e) => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(); } };
+      b.ondragstart = (e) => { drag = { ...cells[i], from: i }; e.dataTransfer.setData('text/plain', drag.k); };
+      b.ondragover = (e) => { if (drag && !cells[i]) e.preventDefault(); };
+      b.ondrop = (e) => {
+        e.preventDefault();
+        if (!drag || cells[i]) return;
+        if (drag.from !== null) cells[drag.from] = null;
+        put(i, drag.k, drag.r);
+        drag = null;
+        draw(b.dataset.f);
+      };
+    });
+    const tray = el.querySelector('.tray');
+    tray.ondragover = (e) => { if (drag && drag.from !== null) e.preventDefault(); };
+    tray.ondrop = (e) => { e.preventDefault(); if (drag && drag.from !== null) { cells[drag.from] = null; drag = null; draw(); } };
+    if (focus) el.querySelector(`[data-f="${focus}"]`)?.focus();
+    onChange(!errors.length, { lines });
   };
+  el.ondragend = () => { drag = null; };
   draw();
 }
 
 // ---------------- O₂ boru hattı ----------------
-// Bitler: N=1 E=2 S=4 W=8
-const N = 1, E = 2, S = 4, W = 8;
-const rot = (m) => ((m << 1) | (m >> 3)) & 15;
 export const COLS = 6, ROWS = 4;
 export const SOLUTION = { '0,1': W | E, '1,1': W | N, '1,0': S | E, '2,0': W | E, '3,0': W | S, '3,1': N | S, '3,2': N | E, '4,2': W | S, '4,3': N | E, '5,3': W | N, '5,2': S | E };
 const SRC = [0, 1], SINK = [5, 2];
@@ -61,10 +159,9 @@ export function flow(tiles) {
   if (!(at(...SRC) & W)) return { filled, done: false };
   const q = [SRC];
   filled.add(SRC.join());
-  const dirs = [[N, 0, -1, S], [E, 1, 0, W], [S, 0, 1, N], [W, -1, 0, E]];
   while (q.length) {
     const [c, r] = q.shift();
-    for (const [bit, dx, dy, back] of dirs) {
+    for (const [bit, dx, dy, back] of DIRS) {
       const nc = c + dx, nr = r + dy;
       if (!(at(c, r) & bit) || nc < 0 || nr < 0 || nc >= COLS || nr >= ROWS) continue;
       if (!(at(nc, nr) & back) || filled.has(`${nc},${nr}`)) continue;

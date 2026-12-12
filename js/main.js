@@ -1,8 +1,8 @@
 // Aurora-26: arayüz, oyun döngüsü ve etkileşimler.
-import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, SCAN, RECHARGE, POWER_CAP, RATES } from './data.js';
+import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, SCAN, RECHARGE, RATES } from './data.js';
 import * as E from './engine.js';
 import { MAP_W, MAP_H, findPath, createPlayer, stepPlayer } from './world.js';
-import { powerPuzzle, pipePuzzle, calibPuzzle, newPipes } from './puzzles.js';
+import { powerPuzzle, pipePuzzle, calibPuzzle, newPipes, newCircuit, copyCells } from './puzzles.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const PATCHES = {
@@ -18,7 +18,7 @@ function newGame() {
   ui = {
     started: ui?.started ?? false, paused: false, fast: false, modal: null, ff: 0, ffDone: null, ended: false,
     pendingOpen: null, plans: {}, cache: {
-      power: { lines: { ...S.lines } },
+      power: { circuit: newCircuit(), installed: null }, // installed: istasyonda çalışan devre
       life: { tiles: newPipes() },
       nav: { calib: { pitch: 0, yaw: 0, roll: 0 } },
     },
@@ -171,6 +171,10 @@ function renderModule(k) {
   const m = MODULES[k], st = S.modules[k], plan = ui.plans[k];
   const busyBot = Object.entries(S.bots).find(([, b]) => b.task && b.task.target === k);
   const scanChk = E.checkScan(S, k);
+  if (m.auto && st.status === 'broken') {
+    plan.bot = Object.keys(BOTS).find((b) => BOTS[b].skill === m.skill);
+    plan.parts = { ...m.needs };
+  }
   const head = `
     <h2 id="dlg-title">${m.name}</h2>
     <p class="sub">Durum: <span class="pill ${st.status}">${E.statusText(st.status)}</span>
@@ -198,8 +202,10 @@ function renderModule(k) {
       <p class="note">Bekleme süresinde diğer modüllere geçebilir veya zamanı hızlandırabilirsiniz.</p></div>`;
   } else if (st.status === 'fixed') {
     planHtml = `<div><h3>Onarıldı</h3>
-      <p>${k === 'power' ? 'Hat yapılandırmasını değiştirebilirsiniz (5 dk). Laboratuvar hattı izolasyon hatası nedeniyle kilitli.' : 'Bu sistem nominal çalışıyor.'}</p>
+      <p>${k === 'power' ? 'Devreyi yeniden döşeyebilirsiniz (5 dk): örneğin iletişim yerine Noel ışıkları.' : 'Bu sistem nominal çalışıyor.'}</p>
       ${k === 'power' ? `<div id="pz"></div><div class="actions"><button class="primary" id="apply-lines">Yapılandırmayı uygula · 5 dk</button></div>` : ''}</div>`;
+  } else if (m.auto) {
+    planHtml = '<div><div id="pz"></div><div id="sum"></div></div>';
   } else {
     planHtml = `<div>
       <h3>1 · Robot</h3>
@@ -217,7 +223,9 @@ function renderModule(k) {
       <div class="summary" id="sum"></div>
     </div>`;
   }
-  body.innerHTML = head + `<div class="cols">${diag}${planHtml}</div>`;
+  body.innerHTML = head + (m.auto
+    ? `<div class="solo">${planHtml}</div>`
+    : `<div class="cols">${diag}${planHtml}</div>`);
 
   $('#do-scan')?.addEventListener('click', () => {
     const r = E.scan(S, k);
@@ -231,10 +239,11 @@ function renderModule(k) {
   // bulmaca
   const pz = $('#pz');
   if (pz) {
-    const onChange = (ok, data) => { plan.puzzleOk = ok; if (data.lines) plan.lines = data.lines; updateSummary(k); };
+    const onChange = (ok, data) => { plan.puzzleOk = ok; if (data.lines) plan.lines = data.lines; updateSummary(k); const ap = $('#apply-lines'); if (ap) ap.disabled = !ok; };
     if (m.puzzle === 'power') {
-      if (st.status === 'fixed') ui.cache.power.lines = { ...S.lines };
-      powerPuzzle(pz, { lines: ui.cache.power.lines, labLocked: st.status === 'fixed' }, onChange);
+      const pw = ui.cache.power;
+      if (st.status === 'fixed') pw.circuit.cells = copyCells(pw.installed);
+      powerPuzzle(pz, { circuit: pw.circuit }, onChange);
     }
     if (m.puzzle === 'pipes') pipePuzzle(pz, { tiles: ui.cache.life.tiles }, onChange);
     if (m.puzzle === 'calib') calibPuzzle(pz, { calib: ui.cache.nav.calib }, onChange);
@@ -246,8 +255,9 @@ function renderModule(k) {
   }));
   body.querySelectorAll('[data-part]').forEach((c) => c.addEventListener('change', () => { plan.parts[c.dataset.part] = c.checked; updateSummary(k); }));
   $('#apply-lines')?.addEventListener('click', () => {
-    if (E.lineLoad(ui.cache.power.lines) > POWER_CAP) return;
-    S.lines = { ...ui.cache.power.lines, lab: false };
+    if (E.checkLines(plan.lines).length) return;
+    S.lines = { ...plan.lines };
+    ui.cache.power.installed = copyCells(ui.cache.power.circuit.cells);
     E.log(S, 'Güç hattı yapılandırması güncellendi.');
     fastForward(5, () => renderModal());
   });
@@ -258,23 +268,35 @@ function updateSummary(k) {
   const el = $('#sum');
   if (!el) return;
   const m = MODULES[k], plan = ui.plans[k];
-  const chk = E.checkRepair(S, k, { ...plan, lines: plan.lines || ui.cache.power.lines });
+  const chk = E.checkRepair(S, k, { ...plan, lines: plan.lines || S.lines });
   const parts = Object.keys(plan.parts).filter((p) => plan.parts[p]).map((p) => STOCK[p].label).join(', ') || 'seçilmedi';
   const end = E.utc(S.t + m.minutes);
+  const start = () => {
+    const r = E.startRepair(S, k, { ...plan, lines: plan.lines || S.lines });
+    if (!r.ok) return;
+    if (k === 'power') ui.cache.power.installed = copyCells(ui.cache.power.circuit.cells);
+    moveBot(plan.bot, zoneCenter(k));
+    ui.plans[k] = { bot: null, parts: {}, puzzleOk: plan.puzzleOk, lines: plan.lines };
+    closeModal();
+    renderAll(true);
+  };
+  if (m.auto) {
+    // bulmacanın kendi uyarısı kartın altında yazıyor; burada yalnızca diğer engeller gösterilir
+    const other = chk.errors.filter((x) => !E.checkLines(plan.lines || S.lines).includes(x));
+    el.innerHTML = `
+      ${other.length ? `<ul class="errs">${other.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
+      <div class="actions"><button class="primary" id="go" ${chk.ok ? '' : 'disabled'}>Görevi başlat</button>
+      <span class="note">${plan.bot} onarır · ${m.minutes} dk</span></div>`;
+    $('#go').onclick = start;
+    return;
+  }
   el.innerHTML = `
     <div class="row"><span>Süre <b>${m.minutes} dk</b></span><span>Batarya <b>${m.battery} birim</b></span><span>Parçalar <b>${parts}</b></span><span>Bitiş <b>${end} UTC</b></span></div>
     ${chk.errors.length ? `<ul class="errs">${chk.errors.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
     ${chk.warnings.length ? `<ul class="warns">${chk.warnings.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
     <div class="actions"><button class="primary" id="go" ${chk.ok ? '' : 'disabled'}>Görevi başlat</button>
     <span class="note">${chk.ok ? 'Plan geçerli. Onay sizde.' : 'Plan henüz geçerli değil.'}</span></div>`;
-  $('#go').onclick = () => {
-    const r = E.startRepair(S, k, { ...plan, lines: plan.lines || ui.cache.power.lines });
-    if (!r.ok) return;
-    moveBot(plan.bot, zoneCenter(k));
-    ui.plans[k] = { bot: null, parts: {}, puzzleOk: plan.puzzleOk, lines: plan.lines };
-    closeModal();
-    renderAll(true);
-  };
+  $('#go').onclick = start;
 }
 
 // ---------- mürettebat ----------
@@ -371,7 +393,7 @@ function renderHUD() {
     const st = S.modules[k];
     const b = Object.entries(S.bots).find(([, x]) => x.task && x.task.target === k);
     const sub = st.status === 'repairing' && b ? `${b[0]} çalışıyor · ${Math.ceil(b[1].task.left)} dk` :
-      st.status === 'fixed' ? 'nominal' : m.deps.some((d) => S.modules[d].status !== 'fixed') ? `${m.deps.map((d) => MODULES[d].short).join(', ')} onarımını bekliyor` : (st.scanned ? 'teşhis edildi' : 'teşhis bekliyor');
+      st.status === 'fixed' ? 'nominal' : m.deps.some((d) => S.modules[d].status !== 'fixed') ? `${m.deps.map((d) => MODULES[d].short).join(', ')} onarımını bekliyor` : (m.auto ? 'onarım bekliyor' : st.scanned ? 'teşhis edildi' : 'teşhis bekliyor');
     return `<li><span>${m.name}</span><span class="pill ${st.status}">${E.statusText(st.status)}</span><small>${sub}</small></li>`;
   }).join(''));
 

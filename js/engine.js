@@ -108,14 +108,11 @@ function finishTask(s, botKey) {
   const mod = MODULES[task.target];
   const st = s.modules[task.target];
   const missing = Object.keys(mod.needs).filter((p) => !(task.parts[p] > 0));
-  const shorted = task.target === 'power' && task.lines.lab;
-  if (missing.length || shorted) {
+  if (missing.length) {
     st.status = 'broken';
     st.failures++;
     s.wrong++;
-    const why = shorted
-      ? 'Laboratuvar hattı açık bırakıldı, kısa devre F-2 sigortasını yine attırdı.'
-      : `Eksik parça: ${missing.map((p) => STOCK[p].label).join(', ')}.`;
+    const why = `Eksik parça: ${missing.map((p) => STOCK[p].label).join(', ')}.`;
     const saved = salvage(s, task.parts);
     log(s, `${mod.short} onarımı başarısız. ${why}${saved || ' Kullanılan parçalar harcandı.'}`, 'crit');
     return;
@@ -127,6 +124,18 @@ function finishTask(s, botKey) {
 
 // ---------- kurallar / doğrulama ----------
 export function botFree(s, key) { return !s.bots[key].task; }
+
+// Devre kartının beslediği hatlar geçerli mi? Boş dizi = devre doğru.
+export function checkLines(lines) {
+  const errors = [];
+  const dead = POWER_LINES.filter((l) => l.critical && !lines[l.id]);
+  if (dead.length) errors.push(`Enerji bekliyor: ${dead.map((l) => l.short || l.label).join(', ')}.`);
+  for (const l of POWER_LINES)
+    if (l.faulty && lines[l.id]) errors.push(`Kısa devre! ${l.label} hattı arızalı, enerjisini kesin.`);
+  const load = lineLoad(lines);
+  if (load > POWER_CAP) errors.push(`Aşırı yük: ${load} / ${POWER_CAP} kW. İletişim ya da ışıklardan birini ayırın.`);
+  return errors;
+}
 
 export function checkRepair(s, modKey, plan) {
   const mod = MODULES[modKey];
@@ -150,14 +159,8 @@ export function checkRepair(s, modKey, plan) {
   const chosen = Object.keys(plan.parts).filter((p) => plan.parts[p]);
   if (!chosen.length) errors.push('Onarım için en az bir yedek parça seçin.');
   for (const p of chosen) if (s.stock[p] < 1) errors.push(`Stokta ${STOCK[p].label} kalmadı.`);
-  if (!plan.puzzleOk) errors.push(PUZZLE_MSG[mod.puzzle]);
-  if (modKey === 'power') {
-    const load = lineLoad(plan.lines);
-    if (load > POWER_CAP) errors.push(`Aşırı yük: ${load} kW > ${POWER_CAP} kW yedek kapasite.`);
-    if (!plan.lines.life) warnings.push('Yaşam destek hattı kapalı: O₂ tüketimi düşmeyecek.');
-    if (!plan.lines.capsule) warnings.push('Kapsül şarj hattı kapalı: kapsül şarj olmazsa kalkış olmaz.');
-    if (!plan.lines.nav) warnings.push('Yönelim konsolu kapalı: kalibrasyon yapılamaz.');
-  }
+  if (modKey === 'power') errors.push(...checkLines(plan.lines));
+  else if (!plan.puzzleOk) errors.push(PUZZLE_MSG[mod.puzzle]);
   for (const p of chosen)
     if (!mod.needs[p]) warnings.push(`${STOCK[p].label} bu arıza için gerekmeyebilir; boşa harcanabilir.`);
   const mins = mod.minutes;
@@ -166,7 +169,6 @@ export function checkRepair(s, modKey, plan) {
 }
 
 const PUZZLE_MSG = {
-  power: 'Hat yapılandırmasını 12 kW sınırının altına indirin.',
   pipes: 'O₂ hattını tanktan kabine kesintisiz bağlayın.',
   calib: 'Yıldız izleyiciyi Polaris referansına hizalayın (±2°).',
 };
