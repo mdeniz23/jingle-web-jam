@@ -1,2 +1,141 @@
-# jingle-web-jam
+# Aurora-26 · Eve Dönüş Operasyonu 🎄🚀
 
+> **Jingle Web Jam ❄️ — Mission: Home for Christmas** için hazırladığımız tarayıcı oyunu.
+
+24 Aralık 2026, 22:00 UTC. Aurora-26 istasyonunda güç dağıtımı, yaşam destek ve yönelim sistemleri arızalandı ve otomatik kalkış izni kilitlendi. Dört astronotun Noel sabahı 06:00'da evde olması gerekiyor. Dönüş yolculuğu 120 dakika sürdüğü için onarım ve ayrılış için **360 simülasyon dakikası** var.
+
+Oyuncu, Dünya'daki görev kontrol ekibi adına **Komutan Ada**'yı yönetir. Astronotlar adım adım yürür (4 kareli yürüme, adım tozu), dururken nefes alıp verir (4 kareli bekleme döngüsü); Deniz ve Dr. Elif odalarında devriye gezer, yanlarına gidince durup size döner, Pilot Mert konsolda çalışır. İstasyonda yürür, modüllere girer, sensörleri ve kayıtları okuyup arızayı teşhis eder, micro-botlara görev atar ve onarım prosedürünü (bulmacayı) çözer. Her onarım **dönüş kapsülünün üzerinde görünür**: açık kapak kapanır, O₂ sızıntısı durur, burun ve kanat düzelir, uyarı ışığı yeşile döner.
+
+## Hızlı başlangıç
+
+ES modülleri kullandığımız için dosyayı çift tıklayarak açmak çalışmaz; küçük bir yerel sunucu gerekir.
+
+```bash
+git clone https://github.com/<kullanici>/jingle-web-jam.git
+cd jingle-web-jam
+npm start            # http://localhost:5173  (npx serve)
+# veya: python3 -m http.server 5173
+npm test             # simülasyon kuralları testleri (Node 18+)
+```
+
+Derleme adımı ve bağımlılık yok: düz HTML + CSS + JavaScript (ES modules).
+
+## Nasıl oynanır
+
+| Eylem | Kontrol |
+|---|---|
+| Yürü | `W A S D` / ok tuşları **veya** haritada bir yere tıkla (A* yol bulma) |
+| Modül / kapsül / mürettebat ile etkileşim | Yaklaş ve `E` (ya da doğrudan tıkla) |
+| Pencereyi kapat | `Esc` |
+| Duraklat / hızlandır ×4 | `P` / `F` veya üst bardaki düğmeler |
+
+Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama kararın kendisi (tarama, onarım, şarj) simülasyon dakikası harcar.
+
+### Görev akışı
+
+1. **Teşhis:** Modüle gir, sensör tablosunu ve kayıtları oku. İstersen **SCOUT ile tara** (10 dk, 5 birim): kök neden ve gereken parçalar açıkça yazılır.
+2. **Plan:** robot seç → yedek parça seç → onarım prosedürünü çöz. Plan, kurallara uyana kadar **"Görevi başlat"** pasif kalır ve nedenleri tek tek listelenir.
+3. **Uygulama:** Robot modüle uçar ve onarım arka planda sürer. Botlar **paralel** çalışabilir; strateji burada devreye girer.
+4. **Kalkış:** Üç modül onarılınca kapsülde SCOUT **son doğrulamayı** yapar. Kapsül şarjı %100 ve O₂ ≥ %20 olduğunda kalkış izni verilir.
+
+### Modüller ve bulmacalar
+
+| Modül | Robot | Süre / Batarya | Parçalar | Prosedür | Kapsülde görünen |
+|---|---|---|---|---|---|
+| Güç Dağıtım | SPARK | 40 dk / 25 | Sigorta + Kablo | **Güç yönlendirme:** 12 kW yedek kapasiteye hangi hatlar sığar? Lab hattı açık kalırsa sigorta tekrar atar. İletişim (aile mesajları) ile Noel ışıklarından biri seçilir. | Açık kapak kapanır |
+| Yaşam Destek | PATCH | 45 dk / 30 | Conta + Valf | **Boru hattı:** boruları döndürüp O₂ tankını kabine bağla | Gaz sızıntısı durur |
+| Yönelim | SCOUT | 35 dk / 20 | Jiroskop | **Yıldız izleyici:** pitch/yaw/roll ile Polaris'e hizala (±2°). **Güce bağımlı.** | Burun ve kanat onarılır, duman biter |
+| Kapsül | SCOUT | 15 dk / 10 | — | Son doğrulama + kalkış kontrol listesi | Uyarı ışığı yeşile döner |
+
+### Simülasyon kuralları (`js/data.js`)
+
+| Kaynak | Başlangıç | Değişim |
+|---|---:|---|
+| O₂ rezervi | %68 | arızalıyken −0,20 %/dk (≈340 dk'da biter), onarılınca −0,04 %/dk |
+| İstasyon enerjisi | %45 | güç arızalıyken −0,12 %/dk; onarılınca güneş panelleri +0,06 %/dk |
+| Kapsül şarjı | %40 | güç onarıldıysa ve kapsül hattı açıksa +1 %/dk |
+| Bot şarjı | — | +25 birim, −%8 enerji, 15 dk |
+| Stok | Sigorta 2 · Kablo 2 · **Conta 1** · Valf 2 · **Jiroskop 1** | Yanlış/eksik parça → onarım başarısız, parça harcanır |
+
+Kaybetme koşulları: O₂ %0 · enerji %0 · saat 04:00 UTC (pencere kapandı).
+Kazanma: tüm kalkış koşulları yeşil + kalkış izni.
+
+**NOVA** her an durumu okuyup açıklamalı öneri verir (örneğin "yedek batarya 6 sa 13 dk sonra biter, yönelim ve kapsül şarjı Bus-B'ye bağlı, önce güç"). Kararı her zaman kullanıcı verir.
+
+## Değerlendirme kriterleriyle eşleşme
+
+| Kriter | Projede karşılığı |
+|---|---|
+| Problem çözümü ve strateji (%25) | Kayıtlardan teşhis, parça seçimi, bağımlılık (güç → yönelim), paralel bot planlama, enerji/şarj ödünleşimi, NOVA önceliklendirmesi |
+| UX / UI (%25) | Tek ekranda harita + HUD + kalkış kontrol listesi; her geçersiz işlem nedeniyle açıklanır; klavye ve fare; görünür odak; `prefers-reduced-motion` desteği |
+| Özgünlük (%15) | Onarımlar kapsülün görüntüsünü adım adım değiştirir; yürünebilir pixel-art istasyon; aile mesajları güç planındaki bir seçime bağlı |
+| Teknik işlevsellik (%15) | Arayüzden bağımsız saf simülasyon motoru (`engine.js`), `node --test` ile 8 test, sıfırlama, sabit adımlı zaman |
+| Noel ve uzay teması (%10) | Kar, girlanda, Noel ışıkları hattı, aile mesajları, Dünya'ya dönüş finali |
+| Sunum (%10) | Aşağıdaki 5 dakikalık akış |
+
+## Proje yapısı
+
+```
+index.html            # tek sayfa, login yok, doğrudan görev ekranı
+css/style.css         # tema, HUD, harita katmanları, bulmacalar
+js/data.js            # senaryo: tüm sayılar, sensörler, kayıtlar, mürettebat
+js/engine.js          # simülasyon motoru: advance(), kurallar, doğrulama, NOVA
+js/world.js           # yürünebilir alanlar, A* yol bulma, oyuncu hareketi
+js/puzzles.js         # güç yönlendirme, boru hattı, yıldız izleyici
+js/main.js            # arayüz, oyun döngüsü, pencereler, final
+assets/station.png    # harita (oyuncu, Deniz, Elif, saat silinmiş)
+assets/astronaut.png  # oyuncu sprite'ı (haritadan kesildi)
+assets/*_walk.png     # 8 kareli sprite sheet'ler: 0-3 yürüme, 4-7 bekleme/nefes (oyuncu, Deniz, Elif)
+assets/crew_*.png     # mürettebat sprite'ları (haritadan kesildi)
+assets/fix_*.png      # kapsül onarım katmanları
+tools/build_assets.py # onarım katmanlarını üretir
+tools/extract_npcs.py # mürettebatı haritadan keser, yerlerini zeminle doldurur
+tools/build_walk.py   # tek sprite'tan yürüme + nefes alma animasyonu üretir
+tests/engine.test.js  # simülasyon testleri
+.github/workflows/pages.yml  # main'e push → test → GitHub Pages
+```
+
+> Haritanın şimdiki hali ekran görüntüsünden kesildi (1160×665). Orijinal yüksek çözünürlüklü görsel `assets/station.png` yerine konursa `world.js` ve `data.js` içindeki koordinatlar aynı oranla ölçeklenmeli. Daha kolay yol, yeni görseli 1160×665'e küçültmek.
+
+### Animasyon kareleri
+
+| Kare | Yürüme (mesafeye bağlı, ~11 px'te bir) | Kare | Bekleme (zamana bağlı, ~2,4 sn döngü) |
+|---|---|---|---|
+| 0 | Adım A: sağ ayak önde | 4 | Dik duruş, ayaklar yan yana · nefes verilmiş (0,8 sn) |
+| 1 | Geçiş: ayaklar yan yana, gövde +1 px | 5 | Nefes alıyor: gövde +1 px (0,45 sn) |
+| 2 | Adım B: sol ayak önde | 6 | Nefes dolu: gövde +1, kask +2 px (0,7 sn) |
+| 3 | Geçiş | 7 | Nefes veriyor: gövde +1 px (0,45 sn) |
+
+Bekleme karelerinde hiçbir ayak önde değildir: tek bir bacak alınıp aynalanır, simetrik bir duruş elde edilir.
+
+Yeni bir karakter eklemek için: `python3 tools/build_walk.py sprite.png cikti.png KALCA_Y BACAK_MERKEZ_X BOYUN_Y [--durus sol|sag] [--yakin PX]`.
+Kullandığımız değerler: oyuncu `55 29 32 --durus sag --yakin 3`, Deniz `48 30 26 --golgesiz --durus sol --yakin 3`, Elif `46 27 26 --golgesiz --durus sol --yakin 7`.
+
+## Ekip ve GitHub akışı (3 kişi)
+
+| Kişi | Alan | Branch |
+|---|---|---|
+| 1 | Simülasyon ve veri: `engine.js`, `data.js`, testler, denge | `feat/engine` |
+| 2 | Arayüz ve erişilebilirlik: HUD, pencereler, mobil, ses | `feat/ui` |
+| 3 | Tema, hikâye, final, sunum: puzzles, animasyonlar, aile mesajları | `feat/story` |
+
+- `main` her zaman çalışır durumda kalır; her iş bir branch + PR ile gelir.
+- PR açmadan önce `npm test` çalıştırılır.
+- `main`'e merge edildiğinde GitHub Actions testleri koşar ve siteyi **GitHub Pages**'e yayınlar. (Repo → Settings → Pages → Source: *GitHub Actions*.)
+
+## Yol haritası
+
+- [ ] Rastgele olay: 120. dakikada güneş fırtınası (iletişim kesilir, NOVA yeni öncelik önerir)
+- [ ] Alternatif plan karşılaştırması: aynı arıza için iki planın süre/enerji/parça tablosu
+- [ ] Ses: alarm, onarım tamamlandı, kalkış geri sayımı (sessiz mod düğmesiyle)
+- [ ] Mobil için ekran üstü yön tuşları
+- [ ] Zorluk seviyeleri (`SIM.RATE`, başlangıç O₂/enerji)
+- [ ] Kalkış anında haritada kapsülün yükselme animasyonu
+
+## 5 dakikalık sunum akışı
+
+1. **(0:00–0:40) Problem:** 22:00 UTC, üç arıza, 360 dakika, kilitli kalkış izni.
+2. **(0:40–1:30) Çözüm fikri:** yürünebilir istasyon, her onarımın kapsülde görünmesi, NOVA.
+3. **(1:30–3:45) Canlı demo:** NOVA önerisi → güç modülünde 12 kW kararı (iletişim mi Noel ışıkları mı?) → yanlış robot/parça uyarısı → paralel botlar → yönelim bağımlılığı → kapsülün düzelmesi → kalkış.
+4. **(3:45–4:30) Teknik:** saf simülasyon motoru, testler, veri odaklı senaryo, erişilebilirlik.
+5. **(4:30–5:00) Final:** aile mesajları ve "Mürettebat Noel sabahı evde!" ekranı.

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora-26 · Eve Dönüş Operasyonu</title>
+<meta name="claude:search" content="A pixel-art space station mission-control game set on Christmas Eve. The player walks an astronaut between power, oxygen and navigation modules, reads sensor logs, assigns micro-bots, solves repair puzzles and watches the damaged return capsule get repaired before a timed launch window closes. Snow, winter lights and family messages give it a holiday escape-room feel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Inter:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="hud">
+  <div class="brand">
+    <h1>Aurora-26</h1>
+    <p>Eve Dönüş Operasyonu · 24 Aralık</p>
+  </div>
+  <div class="clock" aria-label="Simülasyon saati">
+    <span class="k">UTC</span><b id="utc">22:00</b>
+    <span class="k">Kalkışa kalan</span><b id="left" class="big">06:00</b>
+  </div>
+  <div class="meters">
+    <div class="meter" id="m-o2"><span class="k">O₂ rezervi</span><div class="bar"><i></i></div><b></b><small></small></div>
+    <div class="meter" id="m-en"><span class="k">İstasyon enerjisi</span><div class="bar"><i></i></div><b></b><small></small></div>
+    <div class="meter" id="m-cap"><span class="k">Kapsül şarjı</span><div class="bar"><i></i></div><b></b><small></small></div>
+  </div>
+  <div class="hud-btns">
+    <button id="btn-pause" aria-pressed="false" title="Duraklat (P)">Duraklat</button>
+    <button id="btn-fast" aria-pressed="false" title="Zamanı hızlandır (F)">Hızlandır ×4</button>
+    <button id="btn-reset" title="Görevi sıfırla">Sıfırla</button>
+  </div>
+</header>
+<div class="garland" aria-hidden="true"></div>
+
+<main class="layout">
+  <section class="stage-wrap" aria-label="İstasyon haritası">
+    <div id="stage-box">
+      <div id="stage">
+        <img class="bg" src="assets/station.png" alt="Aurora-26 istasyonunun üstten görünümü: güç odası, O₂ odası, navigasyon odası ve hasarlı dönüş kapsülü">
+        <div id="patches"></div>
+        <div id="zones"></div>
+        <div id="lights" aria-hidden="true"></div>
+        <div id="bots"></div>
+        <div id="crew"></div>
+        <div id="player" class="walker" style="--w:65px;--h:80px" role="img" aria-label="Komutan Ada"><div class="shadow"></div><div class="spr"></div></div>
+        <div id="puffs" aria-hidden="true"></div>
+        <div id="prompt" hidden></div>
+        <canvas id="snow" width="1160" height="665" aria-hidden="true"></canvas>
+        <div id="pause-veil" hidden>Simülasyon duraklatıldı</div>
+      </div>
+    </div>
+    <p class="help">Yürü: <kbd>W A S D</kbd> / ok tuşları veya haritaya tıkla · Etkileşim: <kbd>E</kbd> · Kapat: <kbd>Esc</kbd> · Duraklat: <kbd>P</kbd></p>
+  </section>
+
+  <aside class="side">
+    <section class="card nova" aria-labelledby="nova-h">
+      <h2 id="nova-h"><span class="nova-eye" aria-hidden="true"></span>NOVA önerisi</h2>
+      <p id="nova-text"></p>
+      <button id="nova-go" class="ghost-btn">Modülü aç</button>
+      <small>NOVA öneri sunar, kararı siz verirsiniz.</small>
+    </section>
+    <section class="card" aria-labelledby="mods-h">
+      <h2 id="mods-h">Arızalar</h2>
+      <ul id="mod-list" class="mods"></ul>
+    </section>
+    <section class="card" aria-labelledby="bots-h">
+      <h2 id="bots-h">Micro-botlar</h2>
+      <ul id="bot-list" class="bots"></ul>
+      <div id="stock" class="stock"></div>
+    </section>
+    <section class="card" aria-labelledby="go-h">
+      <h2 id="go-h">Kalkış koşulları</h2>
+      <ul id="checks" class="checks"></ul>
+    </section>
+    <section class="card" aria-labelledby="log-h">
+      <h2 id="log-h">Olay kaydı</h2>
+      <ol id="log" class="log" aria-live="polite"></ol>
+    </section>
+  </aside>
+</main>
+
+<div id="modal" class="overlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+    <button class="x" id="dlg-close" aria-label="Kapat">×</button>
+    <div id="dlg-body"></div>
+  </div>
+</div>
+
+<div id="intro" class="overlay show">
+  <div class="dialog intro">
+    <p class="date">24 Aralık 2026 · 22:00 UTC</p>
+    <h2>Mürettebat Noel'de evde olmalı.</h2>
+    <p>Aurora-26 istasyonunda güç dağıtımı, yaşam destek ve yönelim sistemleri arızalandı; otomatik kalkış izni kilitli. Dönüş yolculuğu 120 dakika sürüyor. Mürettebatın Noel sabahı 06:00'da Dünya'da olması için <b>360 simülasyon dakikanız</b> var.</p>
+    <ul class="intro-list">
+      <li><b>Teşhis edin:</b> modüllere yürüyün, sensörleri ve kayıtları okuyun, gerekirse SCOUT ile tarayın.</li>
+      <li><b>Planlayın:</b> doğru robotu, doğru parçaları seçin ve onarım prosedürünü çözün.</li>
+      <li><b>Kapsülü onarın:</b> her onarım kapsülde görünür. Son doğrulamadan sonra kalkış izni verin.</li>
+    </ul>
+    <p class="keys">Yürü: <kbd>WASD</kbd> / oklar veya tıkla · Etkileşim: <kbd>E</kbd></p>
+    <button id="btn-start" class="primary">Göreve başla</button>
+  </div>
+</div>
+
+<div id="end" class="overlay" hidden>
+  <canvas id="end-sky" aria-hidden="true"></canvas>
+  <div class="dialog end" id="end-body"></div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
