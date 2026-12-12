@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bands, melt, newTanks, oxygenReady, seal, advance, createState, collectPair, searchDepot, exchange, startRepair } from '../js/engine.js';
+import { bands, melt, newTanks, oxygenReady, seal, createState, solveRack, exchange, startRepair } from '../js/engine.js';
 
 function thaw() {
   const tanks = newTanks();
@@ -33,10 +33,8 @@ test('alt ve üst sınır geçerli, eksik ve fazla basınç diğer tüpleri etki
 
 test('ev sahibi eksik veya geçersiz tüpleri reddeder, geçerli onarım tamamlanır', () => {
   const state = createState();
-  const { cards } = state.depot;
-  collectPair(state, cards.indexOf('conta'), cards.lastIndexOf('conta'));
-  const slot = state.depot.hidden.valf;
-  searchDepot(state,'valf',[8 + Math.floor(slot / 2),slot]);
+  solveRack(state,'conta',[0,3,1,4,2,5]);
+  solveRack(state,'valf',[0,1,0,1,0,1]);
   for (const part of ['conta','valf']) exchange(state,'solo',part,'take');
   const plan = { parts: { valf: true, conta: true }, puzzleOk: true };
   const tanks = thaw();
@@ -46,11 +44,10 @@ test('ev sahibi eksik veya geçersiz tüpleri reddeder, geçerli onarım tamamla
     [{ ice: [0, 0, 0], pressure: 100 }, ...tanks.slice(1)]]) {
     assert.equal(startRepair(state, 'life', { ...plan, tanks: bad }).ok, false);
     assert.equal(state.stock.conta, 1);
-    assert.equal(state.jobs.life, undefined);
+    assert.equal(state.modules.life.status,'broken');
   }
   assert.ok(startRepair(state, 'life', JSON.parse(JSON.stringify({ ...plan, tanks }))).ok);
   assert.equal(state.stock.conta, 0);
-  assert.equal(state.jobs.life.left, 45);
-  advance(state, 45);
+  assert.equal(state.t,0);
   assert.equal(state.modules.life.status, 'fixed');
 });

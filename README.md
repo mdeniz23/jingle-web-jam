@@ -38,7 +38,7 @@ Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=20` sayıs
 1. **Ana ekran:** *Oda Kur*, *Odaya Katıl*, *Nasıl Oynanır?* ve müzik düğmesi. Oda kurarken ve katılırken yalnız bir **ad** sorulur; hesap, şifre ya da kayıt yoktur (yarışma kuralı).
 2. **Lobi:** oda kodu, katılma adresi ve QR. Dört mürettebat yuvası var; katılan her oyuncunun yuvası adıyla dolar ve **✓** alır. Görevi yalnız odayı kuran başlatır.
 3. **Hikâye:** başlatınca herkeste aynı anda daktilo efektiyle kısa bir tanıtım yazısı akar; odayı kuran *Atla* diyebilir. Bitince süre işlemeye başlar.
-4. **Depo** · Aşağı yürüyerek depoya gir. E ile sandığı aç. Sigorta, conta ve jiroskop için kartları eşleştir. Kablo ve valf için **Ara** düğmesine bas. Kutuları ve altlarındaki nesneleri sürükle veya Tab ile seçip ok tuşlarıyla it. Bulduğun parçaya bas. Her oyuncu kendi görevinin parçalarını **Al** ile çantasına koyar. Yanlış parçayı **Bırak** ile iade et. İstasyona yukarı yürüyerek dön.
+4. **Depo** · Aşağı yürüyerek depoya gir. Simgeli rafa yaklaşıp **E** tuşuna bas. Sol üstte sigorta için kartları eşleştir, sol altta kablo için kutuları it. Sağ üstte conta cıvatalarını çapraz sırayla sık, sağ altta valfi 17 bara ayarla. Alt ortada jiroskop halkalarını hizala. Parçayı **Al** ile çantana koy. Yanlış parçayı kendi rafında **Bırak** ile iade et. İstasyona yukarı yürüyerek dön.
 5. **Oyun** · Görev ilerlemesi ve kalan süre haritanın üstünde görünür. Görev sayacına basarak kalan işleri, oda koduna basarak davet bağlantısını açabilirsin.
 
 ## Çok oyunculu: diğer bilgisayarlar nasıl bağlanır?
@@ -87,23 +87,30 @@ Adımlar:
 | Görev paneli (ilerleme ve kalan görevler) | Sağ üstteki düğme |
 | Duraklat / hızlandır ×4 | Üst bardaki düğmeler |
 
-Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama kararın kendisi (onarım, son kontrol) simülasyon dakikası harcar.
+Tek oyunculu oyunda görev penceresi açıkken genel sayaç durur. Çok oyunculu oyunda sayaç işlemeye devam eder. Onarımlar ve son kontrol tamamlanınca bekleme süresi eklenmez.
 
 ### Görev akışı
 
 1. **Depo** · Pano görev gereksinimlerini, Envanter ise çantandaki ve depodaki parçaları gösterir. Çantana iki farklı parça sığar. Ayrılan oyuncunun parçaları depoya döner.
 2. **Onarım** · Yalnızca kendi çantandaki doğru parçalarla onarım başlatabilirsin.
-3. **Uygulama** · Onarımlar arka planda aynı anda ilerleyebilir.
-4. **Kalkış:** Üç modül onarılınca kapsülde son kontrolü başlat. Kapsül şarjı %100 ve O₂ ≥ %20 olduğunda kalkış izni verilir.
+3. **Java konsolu** · Üç onarımdan sonra kapsülde E ile konsolu aç. Hello World yazdıran Java satırını gir. Üç ipucu var. Konsol yalnızca komutun biçimini doğrular.
+4. **Son kontrol** · Ekip ekranı herkeste açılır. Komutan kodu girer, mühendis akımı, doktor basıncı ve pilot rotayı ayarlar. Ekranı kapatırsan Son kontrol düğmesiyle geri dön.
+5. **Kalkış** · Her oyuncu kendi panelini tamamlayınca kalkışa geç. Tek oyunculu oyunda yalnızca komutanın paneli açılır.
+
+### Kişisel görev tekrarı
+
+Zafer veya başarısızlık sahnesinden sonra bu cihazda oynadığın görevler 4× hızla gösterilir. Hızı değiştirebilir, duraklatabilir, zaman çubuğuyla ileri geri sarabilir veya sonuçlara geçebilirsin. Sonuç ekranındaki **Tekrarı izle** düğmesi aynı kaydı yeniden açar.
+
+Yalnızca etkileşim kurduğun görev pencereleri ve son kontroldeki kendi panelin kayda girer. Kayıt sunucuya gönderilmez. Beklemeler kısaltılır ve uzun oyunlarda bellek kullanımını sınırlamak için kareler seyreltilir. Yeni oyun veya sayfa yenileme kaydı temizler.
 
 ### Modüller ve bulmacalar
 
-| Modül | Süre | Parçalar | Prosedür | Kapsülde görünen |
-|---|---|---|---|---|
-| Güç Dağıtım | 40 dk | Sigorta + Kablo | **Devre kartı:** Altı parçayla sağdaki üç çıkışı besle. Açık uç bırakma ve arızalı laboratuvara enerji verme. İletişim veya Noel ışıkları için üçüncü üçlü bağlantıyı kullan. Devreyi tamamlayınca E tuşuna art arda basarak şalteri doldur. | Açık kapak kapanır |
-| Yaşam Destek | 45 dk | Conta + Valf | **O₂ dolumu** · Önce buzları basılı tutup erit. Hortumu bir tüpe sürükle veya tüpe dokun. Vanayı basılı tutup ibre yeşile gelince bırak. Üç tüpü de doldur ve ✓ düğmesine bas. | Gaz sızıntısı durur |
-| Yönelim | 35 dk | Jiroskop | Fareyle Dünya’yı bul, A/D veya ←/→ ile gemiyi ±6° içinde 4 saniye tut. Güç onarımından bağımsızdır. | Burun ve kanat onarılır, duman biter |
-| Kapsül | 15 dk | — | Son doğrulama + kalkış kontrol listesi | Uyarı ışığı yeşile döner |
+| Modül | Parçalar | Prosedür | Kapsülde görünen |
+|---|---|---|---|
+| Güç Dağıtım | Sigorta + Kablo | **Devre kartı:** Altı parçayla sağdaki üç çıkışı besle. Açık uç bırakma ve arızalı laboratuvara enerji verme. İletişim veya Noel ışıkları için üçüncü üçlü bağlantıyı kullan. Devreyi tamamlayınca E tuşuna art arda basarak şalteri doldur. | Açık kapak kapanır |
+| Yaşam Destek | Conta + Valf | **O₂ dolumu** · Önce buzları basılı tutup erit. Hortumu bir tüpe sürükle veya tüpe dokun. Vanayı basılı tutup ibre yeşile gelince bırak. Üç tüpü de doldur ve ✓ düğmesine bas. | Gaz sızıntısı durur |
+| Yönelim | Jiroskop | Fareyle Dünya’yı bul, A/D veya ←/→ ile gemiyi ±6° içinde 4 saniye tut. Güç onarımından bağımsızdır. | Burun ve kanat onarılır, duman biter |
+| Kapsül | — | Java konsolu ve ortak ekip kontrolü | Uyarı ışığı yeşile döner |
 
 ### Simülasyon kuralları (`js/data.js`)
 
@@ -111,7 +118,7 @@ Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama karar
 |---|---:|---|
 | O₂ rezervi | %68 | arızalıyken −0,20 %/dk (≈340 dk'da biter), onarılınca −0,04 %/dk |
 | İstasyon enerjisi | %45 | güç arızalıyken −0,12 %/dk; onarılınca güneş panelleri +0,06 %/dk |
-| Kapsül şarjı | %40 | güç onarıldıysa ve kapsül hattı açıksa +1 %/dk |
+| Kapsül şarjı | %40 | Güç görevi tamamlandığında %100 olur |
 | Depodan alınan stok | Her parçadan bir adet | Bir parça aynı anda yalnızca bir oyuncuda olabilir. Onarım başladığında kullanılan parçalar çantadan çıkar ve tekrar alınamaz. |
 
 Kaybetme koşulları: O₂ %0 · enerji %0 · saat 04:00 UTC (pencere kapandı).
@@ -138,6 +145,8 @@ css/style.css         # tema, HUD, harita katmanları, bulmacalar
 js/data.js            # senaryo: tüm sayılar, sensörler, mürettebat
 js/engine.js          # simülasyon motoru: advance(), kurallar, doğrulama, NOVA
 js/world.js           # yürünebilir alanlar ve oyuncu hareketi
+js/capsule.js         # Java konsolu ve ortak son kontrol
+js/racks.js           # depo rafları için bulmacalar
 js/puzzles.js         # devre kartı, buz çözme ve O₂ dolumu, jiroskop
 js/main.js            # arayüz, oyun döngüsü, oturum (solo / ev sahibi / katılımcı), final
 js/net.js             # bağlantı katmanı: yerel sunucu (WebSocket), internet (MQTT), BroadcastChannel

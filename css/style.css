@@ -327,13 +327,11 @@ button.sock:hover { border-color: var(--gold); }
 #film-place { font: 700 clamp(14px,2vw,21px) var(--px); color: var(--gold); }
 #film { width: 100%; display: block; image-rendering: pixelated; border: 2px solid #334374; box-shadow: 0 0 70px #19336566; }
 #film-caption { margin: 18px auto 0; text-align: center; max-width: 38em; min-height: 3em; font-size: clamp(15px, 2vw, 22px); }
-.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
-.stats div { background: var(--panel2); border-radius: 10px; padding: 8px; text-align: center; }
+.stats { margin: 14px 0; background: var(--panel2); border-radius: 10px; padding: 8px; text-align: center; }
 .stats b { display: block; font: 700 22px var(--px); color: var(--gold); }
 .stats span { font-size: 11.5px; color: var(--mut); }
 .msgs { display: grid; gap: 8px; }
 .msgs p { margin: 0; background: #ffffff0d; border-left: 3px solid var(--red); padding: 6px 10px; border-radius: 4px; font-size: 14px; }
-@media (max-width: 560px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 button:disabled { opacity: .45; cursor: not-allowed; }
 
 /* oyuncu isim etiketi ve ortada belirme efekti */
@@ -379,8 +377,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .slots li.on { border: 1.5px solid var(--c); color: var(--ink); background: linear-gradient(90deg, #ffffff10, transparent); }
 .slots .tick { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: #ffffff10; color: transparent; }
 .slots li.on .tick { background: var(--green); color: #032012; animation: pop-in .35s ease-out; }
-.slots b { display: block; font: 700 16px var(--px); }
-.slots small { font-size: 12px; color: var(--mut); }
+.slots b { overflow-wrap: anywhere; display: block; font: 700 16px var(--px); }
 @keyframes pop-in { from { transform: scale(.3); } to { transform: scale(1); } }
 @media (max-width: 560px) { .slots { grid-template-columns: 1fr; } }
 
@@ -518,3 +515,110 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .tray-floor .junk:hover svg { filter: drop-shadow(0 0 5px #75ccff); }
 .tray-floor .uncovered { border: 2px solid var(--gold); background: #e7b03c24; border-radius: 12px; box-shadow: 0 0 15px #ffc23b77; padding: 12%; }
 #search-note { font-size: 14px; color: var(--gold); }
+
+/* Güç odasının kesintisiz alt duvarı */
+.power-wall { position:absolute; left:149px; top:500px; width:48px; height:27px; border:2px solid #0a0e31;
+  background:linear-gradient(#f1efff 5%,#a8b8f6 7% 32%,#758acf 36%,#475b99 42% 90%,#313865 94%);
+  box-shadow:0 5px 5px #10144088; }
+.rack { position:absolute; z-index:4; transform:translate(-50%,-50%); display:grid; justify-items:center;
+  background:linear-gradient(#243569,#090e29 60%); padding:6px 12px; min-width:118px; border:3px solid #92b6f8;
+  box-shadow:0 0 0 4px #101636,0 6px 0 4px #080c24, inset 0 0 12px #529aff66; border-radius:10px; }
+.rack svg { width:48px; filter:drop-shadow(0 0 5px #6abcff88); }
+.rack b { color:white; font:700 15px var(--px); white-space:nowrap }
+.rack.near { border-color:var(--gold); box-shadow:0 0 0 4px #161232,0 0 25px #ffc94f; }
+#rack-jiroskop { min-width:112px; padding:2px 8px }
+#rack-jiroskop svg { width:40px }
+.walker.busy .spr { animation:tinker .56s ease-in-out infinite alternate; }
+@keyframes tinker { to { translate:calc(3px * var(--face)) 4px; rotate:calc(7deg * var(--face)); scale:1 .94; } }
+.walker.busy .tool { position:absolute; width:100%; height:100%; transform:scaleX(var(--face)); left:0; top:0; }
+.tool em { position:absolute; left:51px; bottom:19px; width:8px; height:29px; border:2px solid #111b42; background:#a6cef9;
+  transform-origin:center 85%; animation:wrench .55s ease-in-out infinite alternate; }
+.tool em:before { content:""; position:absolute; left:-6px; top:-10px; width:8px; height:10px;
+  border:5px solid #d4ecff; border-top:none; border-radius:0 0 9px 9px; }
+.tool em:after { content:""; position:absolute; left:-8px; bottom:-2px; width:15px; height:12px; border:2px solid #151a44; border-radius:6px; background:var(--c); }
+.tool:after { content:"✦"; color:var(--gold); position:absolute; left:78px; bottom:29px; font-size:23px; animation:sparks .55s infinite alternate; }
+.walker:not(.busy) .tool { display:none }
+@keyframes wrench { from { transform:rotate(12deg) } to { transform:translateY(4px) rotate(65deg) } }
+@keyframes sparks { 0%,60% { opacity:0 } to { transform:translate(6px,-6px) } }
+.bench output,.pickup { display:grid; justify-items:center; gap:12px; font:700 20px var(--px); color:var(--gold); margin:16px 0 0; }
+.pickup svg { width:100px; filter:drop-shadow(0 0 16px #47c4ff77) }
+.rack-controls { display:flex; justify-content:center; gap:10px; margin-top:22px; flex-wrap:wrap }
+.rack-controls button,.gasket button { border:2px solid #6689d6; background:linear-gradient(#344f91,#192b62); border-radius:10px;
+  padding:10px 18px; font:700 18px var(--px); box-shadow:0 4px #050c27; }
+.rack-controls .primary { color:#10183d; background:var(--gold); border-color:#fff3a9 }
+.rack-controls button:hover,.gasket button:hover { border-color:var(--gold) }
+.rack-controls button:disabled { opacity:.4 }
+.gasket,.rotor { position:relative; margin:22px auto; width:min(260px,65vw,43vh); aspect-ratio:1; }
+.gasket { background:radial-gradient(circle, #060f2d 43%,#4adeff 44%,#217999 51%,#273769 52% 66%,transparent 67%); }
+.gasket button { position:absolute; transform:translate(-50%,-50%); padding:0; width:20%; aspect-ratio:1; border-radius:50%; }
+.gasket button:disabled { background:#135046; border-color:var(--green); color:var(--green); }
+.gauge { margin:40px auto; width:90%; height:40px; border:3px solid #6484c9; background:#060e30; position:relative; }
+.gauge i { display:block; height:100%; background:linear-gradient(#58eeff,#266fda); transition:width .18s; }
+.gauge b { position:absolute; top:-10px; bottom:-10px; width:4px; background:var(--gold); }
+.rotor { border-radius:50%; background:repeating-conic-gradient(#7188bd 0deg 1deg,transparent 1deg 60deg),#080f30; }
+.rotor i { position:absolute; border:6px double #8097dc; border-radius:50%; transition:transform .24s; }
+.rotor i:after { content:""; position:absolute; top:-11px; left:50%; transform:translateX(-50%); width:16px; height:16px; border-radius:50%; background:var(--gold); box-shadow:0 0 12px #ffa423; }
+.rotor .aligned { border-color:var(--green); }
+.rotor .aligned:after { background:var(--green); box-shadow:0 0 12px #3ee08f; }
+.rotor:after { content:"▼"; position:absolute; top:-24px; left:50%; transform:translateX(-50%); color:var(--green); }
+
+#modal .portrait { left:auto; right:78px; top:5px; transform:scale(.53); transform-origin:top right; }
+.portrait .nm { display:none }
+#dlg-title { padding-right:112px; }
+@media (max-width:540px) {
+  #modal .portrait { right:68px; transform:scale(.43); }
+  #dlg-title { padding-right:95px; font-size:21px; }
+}
+
+/* Kapsül konsolu ve ortak uçuş paneli */
+.terminal p b,.java-success { color:var(--green); }
+.editor { background:#050b23; border:2px solid #3b4b80; border-radius:12px; padding:18px; font:clamp(11px,2vw,16px)/1.65 Consolas,monospace; }
+.editor code { white-space:pre-wrap; color:#9eb1e7; }
+.editor input { display:block; margin:10px 0; width:100%; background:#0c2233; padding:10px; color:#96ffe4; border:1px solid #48bcb0; border-radius:5px; font:inherit; }
+.editor output { display:block; color:#ffbf81; }
+.java-help { font-family:Consolas,monospace; color:var(--gold); min-height:1.6em; overflow-wrap:anywhere; }
+.flight-panels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.flight-panels section { background:#0a1232; border:2px solid var(--line); border-radius:14px; padding:14px; }
+.flight-panels section:only-child { grid-column:1/-1; width:min(100%,520px); justify-self:center; }
+.flight-panels section.own { border-color:var(--crew); box-shadow:inset 0 0 22px #36b0ff18; }
+.flight-panels strong { color:var(--crew); overflow-wrap:anywhere; }
+.flight-display { display:flex; align-items:center; justify-content:center; gap:8px; background:#050b23; color:var(--crew); font:700 22px var(--px); padding:9px; margin:8px 0; border-radius:7px; }
+.flight-panels small { color:var(--mut); }
+.flight-panels fieldset { display:flex; flex-wrap:wrap; border:0; gap:6px; padding:0; margin:10px 0 0; }
+.flight-panels button { background:#1f326b; border:2px solid #5268aa; border-radius:7px; padding:7px; flex:1; font-weight:700; min-width:34px; }
+.flight-panels button:enabled:hover { border-color:var(--crew); }
+.flight-panels button:disabled { opacity:.45; cursor:default; }
+.flight-panels .lit { color:#091a35; background:var(--green); border-radius:5px; }
+.flight-display b { padding:1px 6px; }
+.flight-grid { display:grid; grid-template-columns:repeat(3,24px); gap:2px; }
+.flight-grid span { background:#1b2a55; text-align:center; height:22px; font-size:17px; }
+.flight-grid .block { background:#a62b56; }
+#team-chip { color:var(--gold); border-color:var(--gold); }
+@media(max-width:670px) { .flight-panels {grid-template-columns:1fr} .flight-panels .own { order:-1 } }
+
+/* Her oyuncunun kendi görev kaydı */
+#replay { width:min(900px,94vw); display:grid; gap:12px; }
+#replay header,#replay footer,.reel-track { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+#replay header { justify-content:space-between; font:700 clamp(16px,2vw,22px) var(--px); }
+.reel-owner { color:var(--gold); overflow-wrap:anywhere; }
+.reel-name { color:var(--cyan); }
+.reel-screen { position:relative; height:min(66vh,600px); overflow:hidden; border-radius:16px; border:2px solid var(--line);
+  background:radial-gradient(ellipse,#203568,#080d26); }
+#replay .reel-scene { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(660px,100%); border:none; padding:0; pointer-events:none; }
+.reel-content { padding:14px; }
+.reel-content .flight-panels { display:block; }
+.reel-content .flight-panels section { width:100%; }
+.reel-content * { transition:none!important; animation:none!important; }
+.reel-pointer { position:absolute; width:18px; height:18px; transform:translate(-50%,-50%); border:2px solid white; border-radius:50%; background:#48dfff99; box-shadow:0 0 9px #35d6ff; z-index:100; }
+.reel-pointer.down { background:var(--gold); box-shadow:0 0 0 9px #ffc34759; }
+.reel-key { position:absolute; right:12px; bottom:12px; padding:6px 14px; color:var(--gold); font-size:18px; }
+.reel-track input { flex:1; accent-color:var(--cyan); cursor:pointer; }
+.reel-time { font-variant-numeric:tabular-nums; }
+#replay label { color:var(--mut); }
+#replay select { background:var(--panel2); color:white; border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; }
+#replay .reel-skip { margin-left:auto; }
+@media(max-width:600px),(max-height:560px) {
+  .reel-screen { height:55vh; }
+  #replay footer { gap:6px; }
+  #replay footer button { padding:7px 9px; font-size:14px; }
+}

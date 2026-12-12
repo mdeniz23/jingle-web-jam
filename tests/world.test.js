@@ -1,3 +1,4 @@
+import { rackAt } from '../js/world.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPlayer, stepPlayer, walkable } from '../js/world.js';
@@ -24,4 +25,10 @@ test('duvarlardan geçilmez, depodaki raf ve sandıklar yürüyüşü sınırlar
   assert.equal(walkable({ x: 580, y: 520, room: 'depot' }), false);
   assert.equal(walkable({ x: 150, y: 440, room: 'depot' }), false);
   assert.equal(walkable({ x: 580, y: 250, room: 'depot' }), true);
+});
+
+test('raf etkileşimleri rafın dibinde ve sandığın iki yanında çalışır', () => {
+  for (const [x,y,key] of [[230,185,'sigorta'],[230,600,'kablo'],[930,185,'conta'],
+    [930,600,'valf'],[420,600,'jiroskop'],[738,600,'jiroskop'],[580,450.99,'jiroskop'],
+    [580,104,undefined]]) assert.equal(rackAt({x,y}),key);
 });

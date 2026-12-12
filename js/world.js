@@ -6,7 +6,17 @@ const R = (x, y, w, h) => ({ x, y, w, h });
 const inR = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
 const CORRIDOR = R(18, 58, 1124, 592);
-export const DEPOT = R(437, 365, 286, 85);
+// Logo merkezleri ve aynı rafın önünde/yanında kullanılabilen alan.
+export const racks = {
+  sigorta:  { x: 135, y: 185, zone: R(215, 105, 155, 205) },
+  kablo:    { x: 135, y: 414, zone: R(215, 310, 155, 305) },
+  conta:    { x: 1025, y: 185, zone: R(790, 105, 155, 205) },
+  valf:     { x: 1025, y: 414, zone: R(790, 310, 155, 305) },
+  jiroskop: { x: 580, y: 490, zone: R(370, 340, 420, 275) },
+};
+export function rackAt(p) {
+  return Object.keys(racks).find(k => inR(p, racks[k].zone));
+}
 const NORTH = R(538, 0, 84, 120);
 const SOUTH = R(538, 594, 84, 71);
 const STORE_FLOOR = R(230, 114, 700, 486);

@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A pixel-art space station mission-control game set on Christmas Eve, playable alone or by up to four players on different computers joining with a room code. Astronauts enter from the south, walk to power, oxygen and navigation modules, solve repair puzzles and watch the damaged return capsule get repaired before the launch window closes. Snow, winter lights and family messages give it a holiday escape-room feel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=20">
+<link rel="stylesheet" href="css/style.css?v=32">
 </head>
 <body>
 <header class="top">
@@ -28,6 +28,9 @@
     <div id="stage">
       <div id="station-map" class="room">
       <img class="bg" src="assets/station.png" alt="Aurora-26 istasyonunun üstten görünümü: güç odası, O₂ odası, navigasyon odası ve hasarlı dönüş kapsülü">
+      <canvas id="mission-tree" role="img" aria-label="Kırık ağaç" width="160" height="180"
+        style="position:absolute;left:38px;top:0"></canvas>
+      <div class="power-wall" aria-hidden="true"></div>
       <svg class="trails" width="1160" height="665" viewBox="0 0 1160 665" aria-hidden="true">
         <defs>
           <path id="routes" d="M549 261V471H580V665 M316 415H549 M580 471H751 M549 303H915"/>
@@ -62,11 +65,13 @@
       <div class="gate-label">Depo ↓</div>
       <canvas id="vapor" width="200" height="168" aria-hidden="true"></canvas>
       <div id="patches"></div>
+      <canvas id="ted-flag" width="180" height="216" role="img" aria-label="TED Üniversitesi bayrağı"
+        style="position:absolute;left:1049px;top:119px;width:90px;height:108px"></canvas>
       <div id="zones"></div>
       <div id="lights" aria-hidden="true"></div>
       </div>
       <div id="depot-map" class="room">
-        <img src="assets/supply-room.png" alt="Depo, güneyde malzeme sandığı ve kuzeyde istasyon geçidi" width="1160" height="665">
+        <img src="assets/supply-room.png" alt="Depo, beş simgeli malzeme rafı ve kuzeyde istasyon geçidi" width="1160" height="665">
         <div id="t-depot" class="tag">Depo</div>
         <div class="gate-label">↑ İstasyon</div>
       </div>
@@ -79,8 +84,8 @@
     <!-- harita üstü HUD: ölçeklenmez, her ekranda okunur kalır -->
     <div class="hud-top">
       <button id="go-chip" class="mission" aria-controls="drawer" aria-expanded="false">
-        <span>Görevler</span><progress id="hud-progress" max="6" value="0" aria-label="Görev ilerlemesi"></progress>
-        <b id="go-count">0/6</b>
+        <span>Görevler</span><progress id="hud-progress" max="7" value="0" aria-label="Görev ilerlemesi"></progress>
+        <b id="go-count">0/7</b>
       </button>
       <div class="clock"><span>Kalan süre</span><progress id="left" max="1" value="1" aria-label="Kalan süre"></progress></div>
     </div>
@@ -92,6 +97,7 @@
     </div>
     <div id="pause-veil" hidden>Duraklatıldı</div>
     <div class="map-tools">
+      <button id="team-chip" hidden>Son kontrol</button>
       <button id="board-chip" aria-controls="drawer">Pano</button>
       <button id="bag-chip" aria-controls="drawer">Envanter</button>
     </div>
@@ -103,7 +109,7 @@
   <div class="drawer-head"><h2>Görev paneli</h2><button class="x" id="drawer-close" aria-label="Paneli kapat">×</button></div>
   <section class="card">
     <h3>İlerleme <span id="progress-count"></span></h3>
-    <progress id="panel-progress" max="6" value="0" aria-label="Görev ilerlemesi"></progress>
+    <progress id="panel-progress" max="7" value="0" aria-label="Görev ilerlemesi"></progress>
   </section>
   <section class="card" id="supply-board"></section>
   <section class="card" id="inventory" hidden></section>
@@ -147,9 +153,9 @@
       <ol>
         <li>Tek başına başla veya oda kurup kodu arkadaşlarınla paylaş. En fazla dört kişi oynayabilirsiniz.</li>
         <li><kbd>WASD</kbd> veya ok tuşlarıyla yürü. Bir modüle yaklaşınca <kbd>E</kbd> ile aç.</li>
-        <li>Aşağı yürüyüp depoya gir. E ile sandığı aç, kartları eşleştir veya Ara ile çekmecedeki eşyaları it. Bulduğun parçayı çantana al. Yanlış parçayı sandığa bırak.</li>
+        <li>Aşağı yürüyüp depoya gir. Simgeyle işaretli rafa yaklaş, E ile görevi aç. Parçayı Al ile çantana koy. Yanlış parçayı kendi rafına bırak.</li>
         <li>Güç devresini tamamla ve E’ye art arda bas. O₂ tüplerindeki buzu basılı tutarak erit, tüpleri doldururken vanayı yeşilde bırak.</li>
-        <li>Fareyle Dünya’yı bul, A/D veya ←/→ ile gemiyi dengele. Ardından kapsülde son kontrolü başlat ve süre bitmeden kalkış yap.</li>
+        <li>Fareyle Dünya’yı bul, A/D veya ←/→ ile gemiyi dengele. Kapsülde Java konsolunu aç. Son kontrolde herkes kendi panelini tamamlasın. Genel süre bitmeden kalkış yap.</li>
       </ol>
       <div class="row"><button type="button" class="ghost-btn back">Geri</button><button type="button" class="primary" id="howto-solo">Tek başına dene</button></div>
     </div>
@@ -192,11 +198,31 @@
     <canvas id="film" width="800" height="450" role="img"></canvas>
     <p id="film-caption" aria-live="polite"></p>
   </section>
+  <section id="replay" aria-label="Kişisel görev tekrarı" hidden>
+    <header><strong class="reel-owner"></strong><span class="reel-name"></span></header>
+    <div class="reel-screen">
+      <div class="reel-scene dialog" inert aria-hidden="true">
+        <div class="reel-content"></div>
+        <i class="reel-pointer" hidden></i>
+      </div>
+      <kbd class="reel-key" hidden></kbd>
+    </div>
+    <div class="reel-track"><input type="range" aria-label="Tekrarda konum" min="0" step="10" value="0"><span class="reel-time"></span></div>
+    <footer>
+      <button class="ghost-btn reel-pause">Duraklat</button>
+      <button class="ghost-btn reel-restart">Başa sar</button>
+      <label>Hız <select aria-label="Tekrar hızı">
+        <option value="1">1×</option><option value="2">2×</option>
+        <option value="4" selected>4×</option><option value="8">8×</option>
+      </select></label>
+      <button class="primary reel-skip">Sonuçlara geç</button>
+    </footer>
+  </section>
   <div class="dialog end" id="end-body"></div>
 </div>
 
 <script src="js/vendor/mqtt.min.js?v=20"></script>
 <script src="js/vendor/qrcode.js?v=20"></script>
-<script type="module" src="js/main.js?v=21"></script>
+<script type="module" src="js/main.js?v=32"></script>
 </body>
 </html>

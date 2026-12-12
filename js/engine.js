@@ -1,5 +1,5 @@
 // Simülasyon motoru: arayüzden bağımsız, saf durum + kurallar.
-import { SIM, START, RATES, STOCK, MODULES, POWER_LINES, POWER_CAP, ROCKET, LAUNCH_RULES } from './data.js?v=20';
+import { SIM, START, RATES, STOCK, MODULES, POWER_LINES, POWER_CAP, LAUNCH_RULES } from './data.js?v=20';
 
 // Buz çözme ve dolum. Yalnızca tüplerin durumu onarım planıyla paylaşılır.
 export const bands = [[60, 84], [69, 90], [56, 74]];
@@ -24,25 +24,44 @@ export function seal(tanks, i, pressure) {
 }
 
 function newDepot() {
-  const parts = Object.keys(STOCK).filter(k => !STOCK[k].search);
-  const hidden = {};
-  for (const key of Object.keys(STOCK)) {
-    if (STOCK[key].search) hidden[key] = Math.floor(Math.random() * 8);
-  }
+  const parts = ['sigorta', 'conta', 'jiroskop'];
+  const hidden = { kablo: Math.floor(Math.random() * 8) };
   const cards = [...parts, ...parts];
   for (let i = cards.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [cards[i], cards[j]] = [cards[j], cards[i]];
   }
-  return { cards, hidden, found: [] };
+  const rings = Array.from({ length: 3 }, () => 1 + Math.floor(Math.random() * 5));
+  return { cards, hidden, rings, found: [] };
 }
 
-export function collectPair(s, first, second) {
-  const { cards } = s.depot;
-  if (s.failed || s.launched || first === second ||
-      ![first, second].every(i => Number.isInteger(i) && i >= 0 && i < cards.length) ||
-      cards[first] !== cards[second]) return { ok: false, errors: ['Kartlar eşleşmedi.'] };
-  return unlock(s, cards[first]);
+export const boltOrder = [0, 3, 1, 4, 2, 5];
+export const turnRing = (angles, i) => angles.map((v,j) =>
+  (v + (j === i ? 1 : j === i + 1 ? 5 : 0)) % 6);
+export const valveSteps = [7, -3];
+export const valveStart = 5, valveGoal = 17;
+export function solveRack(s, key, moves) {
+  const bad = { ok: false, errors: ['Raf kilidi henüz açılmadı.'] };
+  if (!Array.isArray(moves) || moves.length > 128 || !moves.every(Number.isInteger)) return bad;
+  const { cards, hidden, rings } = s.depot;
+  if (key === 'sigorta') {
+    if (moves.length !== cards.length || new Set(moves).size !== cards.length ||
+        moves.some((n,i) => !cards[n] || cards[n] !== cards[moves[i ^ 1]])) return bad;
+  } else if (key === 'kablo') {
+    if (!clearedSlots(moves)?.has(hidden.kablo)) return bad;
+  } else if (key === 'conta') {
+    if (moves.join() !== boltOrder.join()) return bad;
+  } else if (key === 'valf') {
+    let pressure = valveStart;
+    for (const i of moves) {
+      pressure += valveSteps[i];
+      if (!(pressure >= 0 && pressure <= 24)) return bad;
+    }
+    if (pressure !== valveGoal) return bad;
+  } else if (key === 'jiroskop') {
+    if (moves.some(i => i < 0 || i > 2) || moves.reduce(turnRing, rings).some(Boolean)) return bad;
+  } else return bad;
+  return unlock(s, key);
 }
 
 // Her çekmecede sekiz göz var. Üstteki dört kutu ikişer gözü kapatır.
@@ -55,13 +74,6 @@ export function clearedSlots(moves) {
     removed.add(id);
   }
   return removed;
-}
-
-export function searchDepot(s, key, moves) {
-  const removed = clearedSlots(moves);
-  if (!Object.hasOwn(s.depot.hidden, key) || !removed?.has(s.depot.hidden[key]))
-    return { ok: false, errors: ['Önce parçanın üstündeki eşyaları it.'] };
-  return unlock(s,key);
 }
 
 function unlock(s, key) {
@@ -107,7 +119,7 @@ export function createState() {
   for (const k of Object.keys(MODULES)) modules[k] = { status: 'broken', failures: 0 };
   return {
     t: 0, o2: START.o2, energy: START.energy, capsule: START.capsule,
-    jobs: {}, stock, bags: {}, modules, depot: newDepot(),
+    consoleDone: false, checks: [], stock, bags: {}, modules, depot: newDepot(),
     lines: { life: true, nav: true, capsule: true, lab: true, comms: false, lights: false },
     circuit: null, // güç kartına takılı parçalar (herkes aynı devreyi görür)
     verified: false, verifying: false, launched: false, failed: null,
@@ -144,12 +156,6 @@ export function advance(s, minutes) {
     s.t += dt;
     s.o2 = Math.max(0, s.o2 - o2Rate(s) * dt);
     s.energy = Math.min(100, Math.max(0, s.energy - energyRate(s) * dt));
-    if (s.modules.power.status === 'fixed' && s.lines.capsule)
-      s.capsule = Math.min(100, s.capsule + RATES.capsuleCharge * dt);
-    for (const [target, task] of Object.entries(s.jobs)) {
-      task.left -= dt;
-      if (task.left <= 0) finishTask(s, target);
-    }
     if (s.o2 <= 0) fail(s, 'o2');
     else if (s.energy <= 0) fail(s, 'energy');
     else if (s.t >= SIM.TOTAL_MIN) fail(s, 'time');
@@ -164,23 +170,6 @@ function fail(s, why) {
     time: 'Saat 04:00 UTC: kalkış penceresi kapandı. Noel sabahına yetişilemiyor.',
   }[why];
   log(s, msg, 'crit');
-}
-
-function finishTask(s, target) {
-  const task = s.jobs[target];
-  delete s.jobs[target];
-  if (task.kind === 'verify') {
-    s.verifying = false;
-    s.verified = true;
-    log(s, 'Son kontrol tamamlandı. Kalkış izni açılabilir.', 'ok');
-    return;
-  }
-  // onarım
-  const mod = MODULES[task.target];
-  const st = s.modules[task.target];
-  st.status = 'fixed';
-  if (task.target === 'power') s.lines = { ...task.lines };
-  log(s, `${mod.name} onarıldı.`, 'ok');
 }
 
 // ---------- kurallar / doğrulama ----------
@@ -205,7 +194,7 @@ export function checkRepair(s, modKey, plan, player) {
   const errors = [];
   const warnings = [];
   if (st.status === 'fixed') errors.push('Bu modül zaten onarıldı.');
-  if (st.status === 'repairing') errors.push('Bu modülde zaten bir onarım sürüyor.');
+  if (s.failed || s.launched) errors.push('Görev sona erdi.');
   for (const d of mod.deps)
     if (s.modules[d].status !== 'fixed')
       errors.push(`Önce ${MODULES[d].short} onarılmalı.`);
@@ -221,9 +210,7 @@ export function checkRepair(s, modKey, plan, player) {
   else if (modKey === 'life') {
     if (!oxygenReady(plan.tanks)) errors.push('Üç tüpün buzunu çözün ve tüpleri hedef basınçta doldurun.');
   } else if (!plan.puzzleOk) errors.push(PUZZLE_MSG[mod.puzzle]);
-  const mins = mod.minutes;
-  if (s.t + mins > SIM.TOTAL_MIN) errors.push('Bu onarım kalkış penceresinden sonra biter.');
-  return { ok: errors.length === 0, errors, warnings, minutes: mins };
+  return { ok: errors.length === 0, errors, warnings };
 }
 
 const PUZZLE_MSG = {
@@ -236,27 +223,85 @@ export function startRepair(s, modKey, plan, player = 'solo') {
   const mod = MODULES[modKey];
   releaseBag(s, player);
   for (const p of Object.keys(mod.needs)) s.stock[p] = 0;
-  s.jobs[modKey] = { kind: 'repair', target: modKey, left: mod.minutes, total: mod.minutes, lines: plan.lines ? { ...plan.lines } : null };
-  s.modules[modKey].status = 'repairing';
-  log(s, `${mod.short}: onarım başladı (${mod.minutes} dk).`, 'info');
+  s.modules[modKey].status = 'fixed';
+  if (modKey === 'power') {
+    s.lines = { ...plan.lines };
+    s.capsule = 100;
+  }
+  log(s, mod.short + ' onarıldı.', 'ok');
   return chk;
 }
 
 export const allFixed = (s) => Object.values(s.modules).every((m) => m.status === 'fixed');
 
+// Konsol sadece istenen Java deyimini doğrular. Kullanıcı kodu çalıştırılmaz.
+export function javaCheck(source) {
+  if (typeof source !== 'string' || source.length > 180) return false;
+  return /^\s*System\s*\.\s*out\s*\.\s*print(?:ln)?\s*\(\s*"Hel{1,2}o,? [Ww]orld!?"\s*\)\s*;\s*$/.test(source);
+}
+const reject = text => ({ ok:false, errors:[text] });
+export function runConsole(s, source) {
+  if (s.failed || s.launched || !allFixed(s) || s.consoleDone) return reject('Konsol şu anda kapalı.');
+  if (!javaCheck(source)) return reject('Çıktıyı ve Java yazımını kontrol et.');
+  s.consoleDone = true;
+  log(s,'Java konsolu çevrimiçi.','ok');
+  return {ok:true};
+}
+
 export function checkVerify(s) {
   const errors = [];
-  if (!allFixed(s)) errors.push('Önce üç modül de onarılmalı.');
-  if (s.verified || s.verifying) errors.push('Doğrulama zaten yapıldı / sürüyor.');
+  if (!allFixed(s)) errors.push('Önce üç modülü onar.');
+  if (!s.consoleDone) errors.push('Java konsolunu aç.');
+  if (s.failed || s.launched || s.verified || s.verifying) errors.push('Kontrol başlatılamıyor.');
   return { ok: !errors.length, errors };
 }
-export function verify(s) {
+
+// Her kart tek bir bağlantıya aittir. Katılım ve ayrılma sırasında diğer kartlar korunur.
+export function syncChecks(s, crew) {
+  if (!s.verifying || s.failed || s.launched) return;
+  s.checks = crew.map(({id,role}) => s.checks.find(p => p.id===id && p.role===role) ||
+    {id,role,value:role==='elif' ? 8 : role==='mert' ? 6 : 0, done:false});
+  if (s.checks.length && s.checks.every(p => p.done)) {
+    s.verifying=false;
+    s.verified=true;
+    log(s,'Ekip son kontrolü tamamladı.','ok');
+  }
+}
+export function verify(s, crew) {
   const chk = checkVerify(s);
   if (!chk.ok) return chk;
-  s.jobs.rocket = { kind: 'verify', target: 'rocket', left: ROCKET.verify.minutes, total: ROCKET.verify.minutes };
+  if (!crew?.length) return reject('Mürettebat bulunamadı.');
   s.verifying = true;
-  log(s, 'Kapsül son kontrolü başladı (15 dk).');
+  s.pin = Array.from({length:5},()=>1+Math.floor(Math.random()*6)).join('');
+  syncChecks(s,crew);
+  log(s,'Ekip son kontrolü başladı.');
   return chk;
+}
+export function checkStep(s, id, button) {
+  const p = s.checks.find(entry=>entry.id===id);
+  if (!p || p.done || !s.verifying || s.failed || s.launched || !Number.isInteger(button))
+    return reject('Bu kontrol etkin değil.');
+  if (p.role==='ada' && button>=1 && button<=6) {
+    p.value = Number(s.pin[p.value])===button ? p.value+1 : 0;
+    p.done = p.value===s.pin.length;
+  } else if (p.role==='deniz' && [1,2,4,8].includes(button)) {
+    p.value ^= button;
+    p.done = p.value===13;
+  } else if (p.role==='elif' && [-3,5].includes(button) && p.value+button>=0 && p.value+button<=24) {
+    p.value += button;
+    p.done = p.value===17;
+  } else if (p.role==='mert' && pilotMoves(p.value).includes(button)) {
+    p.value += button;
+    p.done = p.value===2;
+  } else return reject('Geçersiz hareket.');
+  syncChecks(s,s.checks);
+  return {ok:true};
+}
+export function pilotMoves(cell) {
+  return [-3,-1,1,3].filter(d => {
+    const n=cell+d;
+    return n>=0 && n<9 && n!==4 && n!==3 && (Math.abs(d)===3 || Math.floor(n/3)===Math.floor(cell/3));
+  });
 }
 
 // İlerleme yalnızca tamamlanabilen işleri sayar. Kaynak sınırları kalkış koşuludur.
@@ -265,8 +310,9 @@ export function missionTasks(s) {
     { label: 'Depodaki parçaları bul', done: depotComplete(s), active: !depotComplete(s) && s.depot.found.length > 0 },
     ...Object.entries(MODULES).map(([key, m]) => ({
       label: m.short, done: s.modules[key].status === 'fixed',
-      active: s.modules[key].status === 'repairing',
+      active: false,
     })),
+    { label: 'Java konsolu', done: s.consoleDone, active: false },
     { label: 'Son kontrol', done: s.verified, active: s.verifying },
     { label: 'Kalkış', done: s.launched, active: false },
   ];
@@ -277,13 +323,14 @@ export function launchChecks(s) {
     { label: 'Güç', ok: s.modules.power.status === 'fixed', detail: statusText(s.modules.power.status) },
     { label: 'Yaşam destek', ok: s.modules.life.status === 'fixed', detail: statusText(s.modules.life.status) },
     { label: 'Yönelim', ok: s.modules.nav.status === 'fixed', detail: statusText(s.modules.nav.status) },
+    { label: 'Java konsolu', ok: s.consoleDone, detail: s.consoleDone ? 'çevrimiçi' : 'bekliyor' },
     { label: 'Son kontrol', ok: s.verified, detail: s.verified ? 'tamam' : s.verifying ? 'sürüyor' : 'bekliyor' },
     { label: `Kapsül şarjı %${LAUNCH_RULES.minCapsule}`, ok: s.capsule >= LAUNCH_RULES.minCapsule, detail: `%${Math.floor(s.capsule)}` },
     { label: `O₂ ≥ %${LAUNCH_RULES.minO2}`, ok: s.o2 >= LAUNCH_RULES.minO2, detail: `%${s.o2.toFixed(1)}` },
     { label: 'Süre', ok: s.t < SIM.TOTAL_MIN, detail: hm(remaining(s)) },
   ];
 }
-export const canLaunch = (s) => launchChecks(s).every((c) => c.ok);
+export const canLaunch = (s) => !s.failed && !s.launched && launchChecks(s).every((c) => c.ok);
 
 export function launch(s) {
   if (!canLaunch(s)) return false;
@@ -305,16 +352,15 @@ export function score(s) {
 // ---------- NOVA: açıklanabilir öneri ----------
 export function nova(s, player) {
   if (s.failed || s.launched) return { text: '', target: null };
-  const m = s.modules;
-  const broken = Object.keys(MODULES).filter(k => m[k].status === 'broken');
+  const broken = Object.keys(MODULES).filter(k => s.modules[k].status === 'broken');
   if (broken.length) {
     const ready = broken.find(k => !missingParts(s,k,player).length && !extraParts(s,k,player).length);
     if (ready) return { target: ready, text: MODULES[ready].short + ' parçaları hazır.' };
     return { target: 'depot', text: 'Parça panosuna bak. Depo aşağıda ↓' };
   }
-  if (!allFixed(s)) return { target: null, text: 'Onarım sürüyor.' };
+  if (!s.consoleDone) return { target: 'rocket', text: 'Kapsülde Java konsolunu aç.' };
   if (!s.lines.capsule) return { target: 'power', text: 'Kapsül hattını aç.' };
   if (!s.verified) return { target: s.verifying ? null : 'rocket', text: s.verifying ? 'Son kontrol sürüyor.' : 'Son kontrolü başlat.' };
-  if (!canLaunch(s)) return { target: null, text: 'Kapsül şarj oluyor.' };
+  if (!canLaunch(s)) return { target: null, text: 'Kalkış koşullarını kontrol et.' };
   return { target: 'rocket', text: 'Kalkışa hazır!' };
 }

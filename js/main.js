@@ -1,13 +1,17 @@
+import { createReplay } from './replay.js?v=32';
+import { consolePanel, teamPanel } from './capsule.js?v=30';
+import { createTree } from './tree.js?v=29';
 // Aurora-26: arayüz, oyun döngüsü, çok oyunculu oturum.
 //
 // Oturum modları
 //   solo   : tek bilgisayar. Pencere açıkken simülasyon durur.
 //   host   : görev kontrolü (sunum bilgisayarı). Simülasyonu tek başına bu çalıştırır, durumu herkese yayınlar.
 //   client : odaya katılan bilgisayar. Kendi astronotunu yürütür, kararlarını ev sahibine gönderir.
-import { drawEpilogue, paintEarth } from './scenes.js?v=20';
-import { SIM, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN } from './data.js?v=20';
-import * as E from './engine.js?v=20';
-import { DEPOT, MAP_W, MAP_H, createPlayer, stepPlayer } from './world.js?v=20';
+import { drawEpilogue, paintEarth, fatherThought, epilogueDuration } from './scenes.js?v=26';
+import { SIM, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN } from './data.js?v=29';
+import * as E from './engine.js?v=29';
+import { rackPuzzle } from './racks.js?v=22';
+import { racks, rackAt, MAP_W, MAP_H, createPlayer, stepPlayer } from './world.js?v=22';
 import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=20';
 import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=21';
 
@@ -21,19 +25,23 @@ const PATCHES = {
 
 // ================= oturum =================
 const session = { mode: null, me: 'solo', role: 'ada', code: null, room: null, link: null, transport: '', name: '' };
+const treeCanvas = $('#mission-tree');
+const tree = createTree(treeCanvas, reduced);
 const roster = new Map();              // (ev sahibi) bağlantı id → rol
 const players = {};                    // id → astronot (konum, animasyon, DOM)
 let S, ui, P;
 
 function freshUi(prev) {
   return {
-    started: prev?.started ?? false, paused: false, fast: false, modal: null, ff: 0, ffDone: null, ended: false,
+    started: prev?.started ?? false, paused: false, fast: false, modal: null, teamOpened: false, ended: false,
     drawer: prev?.drawer ?? false, sig: {}, family: new Set(), fails: {},
     plans: Object.fromEntries(Object.keys(MODULES).map((k) => [k, { parts: {}, puzzleOk: false, lines: null }])),
     cache: { power: { circuit: newCircuit(), loaded: null }, life: E.newTanks(), nav: {}, searches: {} },
   };
 }
 function newGame() {
+  replay.reset();
+  tree.set(0, true);
   S = E.createState();
   ui = freshUi(ui);
   E.log(S, 'Aurora-26: güç, yaşam destek ve yönelim arızası. Otomatik kalkış izni kilitlendi.', 'crit');
@@ -100,12 +108,12 @@ function idleFrame(t) {
   return 4;
 }
 const cleanName = (n) => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 14);
-const label = (p) => p.nick || CREW[p.role].name;
+const label = (p) => p.nick || '…';
 function setNick(p, nick) {
   nick = cleanName(nick);
   if (!p || !nick || p.nick === nick) return;
   p.nick = nick;
-  p.el.querySelector('.nm').textContent = nick + (p.isMe && session.mode !== 'solo' ? ' (sen)' : '');
+  p.el.querySelector('.nm').textContent = nick;
   p.el.setAttribute('aria-label', nick);
   renderRoster();
 }
@@ -116,9 +124,9 @@ function addPlayer(id, role, isMe, nick) {
   const el = document.createElement('div');
   el.className = `walker${isMe ? ' me' : ''}`;
   el.style.cssText = `--w:${CFG.w}px;--h:${CFG.h}px;--c:${c.color}`;
-  el.innerHTML = `<div class="shadow"></div><div class="spr" style="background-image:url(assets/astronaut_walk.png);filter:hue-rotate(${c.hue}deg)"></div><span class="nm">${esc(c.name)}${isMe && session.mode !== 'solo' ? ' (sen)' : ''}</span>`;
+  el.innerHTML = `<div class="shadow"></div><div class="spr" style="background-image:url(assets/astronaut_walk.png);filter:hue-rotate(${c.hue}deg)"></div><i class="tool" aria-hidden="true"><em></em></i><span class="nm"></span>`;
   el.setAttribute('role', 'img');
-  el.setAttribute('aria-label', c.name);
+  el.setAttribute('aria-label', label(p));
   $('#players').appendChild(el);
   p.el = el;
   players[id] = p;
@@ -152,7 +160,7 @@ function showRoom(previousY) {
 function receivePosition(p, q) {
   const room = q.room === 'depot' ? 'depot' : 'station';
   if (p.room !== room) Object.assign(p, { room, x: q.x, y: q.y });
-  Object.assign(p, { tx: q.x, ty: q.y, face: q.face, moving: q.moving, dist: q.dist });
+  Object.assign(p, { tx: q.x, ty: q.y, face: q.face, working: !!q.working, moving: q.moving, dist: q.dist });
 }
 function beam(x, y) {
   if (reduced) return;
@@ -162,6 +170,8 @@ function beam(x, y) {
   setTimeout(() => b.remove(), 1200);
 }
 function drawWalker(o, dt) {
+  o.el.classList.toggle("busy", !!o.working);
+  o.el.style.setProperty("--face", o.face);
   o.idleT = o.moving ? 0 : (o.idleT ?? Math.random() * BREATH_LEN) + (reduced ? 0 : dt);
   const frame = o.moving ? Math.floor(o.dist / STEP_PX) % 4 : idleFrame(o.idleT);
   const bob = o.moving && frame % 2 === 1 ? -1 : 0;
@@ -185,16 +195,17 @@ function renderRoster() {
   $('#lobby-list').innerHTML = ROLE_ORDER.map((r) => {
     const p = list.find((q) => q.role === r);
     return p
-      ? `<li class="on" style="--c:${CREW[r].color}"><span class="tick" aria-hidden="true">✓</span><span><b>${esc(label(p))}${p.isMe ? ' (sen)' : ''}</b><small>${CREW[r].name}</small></span></li>`
-      : `<li><span class="tick" aria-hidden="true"></span><span><b>Bekleniyor…</b><small>${CREW[r].name}</small></span></li>`;
+      ? `<li class="on" style="--c:${CREW[r].color}"><span class="tick" aria-hidden="true">✓</span><span><b>${esc(label(p))}</b></span></li>`
+      : `<li><span class="tick" aria-hidden="true"></span><span><b>Bekleniyor…</b></span></li>`;
   }).join('');
   if (!ui.started && session.mode === 'host') $('#lobby-note').textContent = list.length > 1 ? `${list.length}/4 astronot hazır.` : 'Ekibin katılmasını bekleyebilir ya da tek başına başlatabilirsin.';
   if (session.code) $('#room-chip').innerHTML = `Oda <b>${session.code}</b> · ${list.length}/4`;
 }
 
 // ================= ağ =================
-const posList = () => Object.values(players).map((p) => ({ id: p.id, role: p.role, nick: p.nick, room: p.room, x: Math.round(p.tx ?? p.x), y: Math.round(p.ty ?? p.y), face: p.face, moving: p.moving, dist: Math.round(p.dist) }));
+const posList = () => Object.values(players).map((p) => ({ id: p.id, role: p.role, nick: p.nick, room: p.room, x: Math.round(p.tx ?? p.x), y: Math.round(p.ty ?? p.y), face: p.face, working: !!p.working, moving: p.moving, dist: Math.round(p.dist) }));
 const ctl = () => ({ paused: ui.paused, fast: ui.fast, started: ui.started });
+const crewList = () => Object.values(players).map(({id,role})=>({id,role}));
 function pushState() { if (session.mode === 'host') session.room.broadcast({ t: 'state', S, ctl: ctl() }); }
 
 async function startHost() {
@@ -207,20 +218,23 @@ async function startHost() {
       if (!role) { session.room.sendTo(id, { t: 'full' }); return; }
       roster.set(id, role);
       addPlayer(id, role, false);
+      E.syncChecks(S,crewList());
       session.room.sendTo(id, { t: 'welcome', you: id, role, S, ctl: ctl(), players: posList() });
     },
     onLeave(id) {
       const role = roster.get(id);
+      const leavingName = players[id]?.nick;
       E.releaseBag(S, id);
       roster.delete(id);
       removePlayer(id);
-      if (role) toastAll('Ekip', `${players[id]?.nick || CREW[role].name} ayrıldı.`);
+      E.syncChecks(S,crewList());
+      if (role && leavingName) toastAll('Ekip', `${leavingName} ayrıldı.`);
     },
     onMsg(msg, from) {
       const p = players[from];
       if (p) p.seen = performance.now();
       if (msg.t === 'pos' && p) receivePosition(p, msg);
-      if (msg.t === 'act') doAction(msg.kind, msg.a, from);
+      if (p && msg.t === 'act') doAction(msg.kind, msg.a, from);
       if (msg.t === 'name' && p) { setNick(p, msg.name); if (ui.started) toastAll('Ekip', `${label(p)} istasyona katıldı.`); }
     },
   };
@@ -266,7 +280,7 @@ async function startClient(code) {
   }
   session.transport = session.link.transport;
   session.link.send({ t: 'name', name: session.name });
-  setInterval(() => P && session.link.send({ t: 'pos', room: P.room, x: Math.round(P.x), y: Math.round(P.y), face: P.face, moving: P.moving, dist: Math.round(P.dist) }), 66);
+  setInterval(() => P && session.link.send({ t: 'pos', room: P.room, x: Math.round(P.x), y: Math.round(P.y), face: P.face, working: !!P.working, moving: P.moving, dist: Math.round(P.dist) }), 66);
 }
 function clientMsg(msg) {
   if (msg.t === 'welcome') {
@@ -313,14 +327,12 @@ function act(kind, a = {}) {
 }
 function doAction(kind, a, from) {
   let r = { ok: false, errors: ['Bilinmeyen işlem.'] };
-  const who = players[from] ? label(players[from]) : CREW[from === session.me ? session.role : roster.get(from)]?.name;
-  if (['collect', 'search', 'take', 'return'].includes(kind)) {
+  const who = players[from]?.nick;
+  if (['solve', 'take', 'return'].includes(kind)) {
     const p = players[from];
     const at = from === session.me ? p : { x: p?.tx, y: p?.ty };
-    r = p?.room === 'depot' && at && inZone(at, DEPOT, 20)
-      ? (kind === 'collect' ? E.collectPair(S, a.first, a.second)
-        : kind === 'search' ? E.searchDepot(S, a.part, a.moves)
-        : E.exchange(S, from, a.part, kind))
+    r = p?.room === 'depot' && Object.hasOwn(racks, a.part) && inZone(at, racks[a.part].zone, 8)
+      ? (kind === 'solve' ? E.solveRack(S, a.part, a.moves) : E.exchange(S, from, a.part, kind))
       : { ok: false, errors: ['Depoya yaklaş.'] };
   }
   if (kind === 'repair') {
@@ -329,7 +341,9 @@ function doAction(kind, a, from) {
     r = E.startRepair(S, a.mod, plan, from);
     if (r.ok && a.mod === 'power') S.circuit = copyCells(a.plan.cells);
   }
-  if (kind === 'verify') r = E.verify(S);
+  if (kind === 'java') r = E.runConsole(S,a.source);
+  if (kind === 'verify') r = E.verify(S,crewList());
+  if (kind === 'step') r = E.checkStep(S,from,a.button);
   if (kind === 'lines') {
     const { lines } = powerFlow(a.cells || []);
     const errors = S.modules.power.status === 'fixed' ? E.checkLines(lines) : ['Güç modülü henüz onarılmadı.'];
@@ -338,13 +352,12 @@ function doAction(kind, a, from) {
       S.lines = lines;
       S.circuit = copyCells(a.cells);
       E.log(S, 'Güç hattı yapılandırması güncellendi.');
-      fastForward(5, () => { pushState(); renderModal(); });
       r = { ok: true };
     }
   }
   if (kind === 'launch') r = { ok: E.launch(S), errors: ['Kalkış koşulları sağlanmadı.'] };
   if (kind === 'start' && from === session.me) { ui.started = true; r = { ok: true }; }
-  if (r.ok && who && session.mode === 'host' && !['start', 'launch'].includes(kind) && S.log[0]) S.log[0].text += ` · ${who}`;
+  if (r.ok && who && session.mode === 'host' && !['start', 'launch', 'step'].includes(kind) && S.log[0]) S.log[0].text += ` · ${who}`;
   if (!r.ok && from !== session.me && session.mode === 'host')
     session.room.sendTo(from, { t: 'toast', title: 'İşlem reddedildi', text: (r.errors || []).join(' '), kind: 'info' });
   pushState();
@@ -352,7 +365,6 @@ function doAction(kind, a, from) {
   if (kind === 'launch' && r.ok) { closeModal(); showEnd(true); }
   return r;
 }
-function fastForward(min, done) { ui.ff = min; ui.ffDone = done; }
 
 // ================= ana ekran, lobi ve hikâye =================
 const params = new URLSearchParams(location.search);
@@ -520,9 +532,11 @@ function toastAll(title, text, kind = 'info') {
 function checkFamily() {
   const comms = S.modules.power.status === 'fixed' && S.lines.comms;
   if (!comms) return;
-  for (const [k, c] of Object.entries(CREW)) {
+  for (const p of Object.values(players)) {
+    if (!p.nick) continue;
+    const k = p.role, c = CREW[k];
     const ok = c.mod === 'verify' ? S.verified : S.modules[c.mod].status === 'fixed';
-    if (ok && !ui.family.has(k)) { ui.family.add(k); toast(`${c.name}`, c.family); }
+    if (ok && !ui.family.has(k)) { ui.family.add(k); toast(p.nick, c.family); }
   }
 }
 
@@ -590,20 +604,32 @@ $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') clos
 // ================= hedefler =================
 const inZone = (p, z, pad = 0) => p.x >= z.x - pad && p.x <= z.x + z.w + pad && p.y >= z.y - pad && p.y <= z.y + z.h + pad;
 function inRange(t) {
-  if (P.room === 'depot') return t.type === 'depot' && inZone(P, DEPOT);
-  if (t.type === 'depot') return false;
   if (t.type === 'mod') return inZone(P, MODULES[t.key].zone, 18);
   return Math.hypot(P.x - rz.cx, P.y - rz.cy) < rz.r + 30;
 }
 function nearTarget() {
-  const all = [...Object.keys(MODULES).map((key) => ({ type: 'mod', key })), { type: 'depot' }, { type: 'rocket' }];
+  if (P.room === 'depot') {
+    const key = rackAt(P);
+    return key ? { type: 'depot', key } : null;
+  }
+  const all = [...Object.keys(MODULES).map((key) => ({ type: 'mod', key })), { type: 'rocket' }];
   return all.find(inRange) || null;
 }
 
 // ================= pencereler =================
 const body = $('#dlg-body');
+const replay = createReplay(body, $('#replay'));
 let disposePuzzle;
 function openModal(type, key) {
+  P.moving = false;
+  P.working = true;
+  const portrait = P.el.cloneNode(true);
+  portrait.className = 'walker busy portrait';
+  portrait.style.transform = '';
+  portrait.style.setProperty('--face', 1);
+  portrait.querySelector('.spr').style.transform = 'scaleX(1)';
+  portrait.setAttribute('aria-hidden','true');
+  $('#dlg-close').after(portrait);
   ui.modal = { type, key };
   if (key === 'power') ui.cache.power.loaded = null;
   Object.keys(keys).forEach((k) => (keys[k] = false));
@@ -613,8 +639,11 @@ function openModal(type, key) {
   $('#dlg-close').focus();
 }
 function closeModal() {
+  replay.end();
   disposePuzzle?.();
   disposePuzzle = null;
+  $('#modal .portrait')?.remove();
+  if (P) P.working = false;
   if (ui) ui.modal = null;
   $('#modal').hidden = true;
 }
@@ -622,9 +651,18 @@ function renderModal() {
   disposePuzzle?.();
   disposePuzzle = null;
   if (!ui.modal) return;
-  if (ui.modal.type === 'depot') return renderDepot();
-  if (ui.modal.type === 'mod') renderModule(ui.modal.key);
+  const {type,key} = ui.modal;
+  const title = type === 'depot' ? STOCK[key].label : type === 'mod' ? MODULES[key].short :
+    S.verifying ? 'Son kontrol' : E.allFixed(S) && !S.consoleDone ? 'Java konsolu' : 'Kapsül';
+  const changed = title !== ui.modal.clip;
+  if (changed) replay.end();
+  if (type === 'depot') renderDepot();
+  else if (type === 'mod') renderModule(key);
   else renderRocket();
+  if (changed && !body.querySelector('.missing')) {
+    ui.modal.clip = title;
+    replay.begin(title);
+  }
 }
 const list = (arr, cls) => (arr.length ? `<ul class="${cls}">${arr.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
 
@@ -675,18 +713,16 @@ function inventory() {
   const locked = stock.filter(k => !S.depot.found.includes(k));
   const gone = stock.filter(k => S.depot.found.includes(k) && !S.stock[k]);
   const carried = stock.filter(k => S.stock[k] && !E.available(S,k));
-  const search = locked.filter(k => STOCK[k].search);
-  const pairs = locked.filter(k => !STOCK[k].search);
   return group('Çantam · ' + bag.length + '/2', bag, 'Çantan boş.') +
     group('Depoda hazır', ready, 'Şu anda hazır parça yok.') +
-    (pairs.length ? group('Kartları eşleştir', pairs) : '') +
-    (search.length ? group('Çekmecede ara', search) : '') +
+    (locked.length ? group('Raf görevleri', locked) : '') +
     (carried.length ? group('Ekipte', carried) : '') +
     (gone.length ? group('Kullanıldı', gone) : '') +
-    '<small>Parçaları depodaki sandıktan alıp bırakabilirsin.</small>';
+    '<small>Parçaları kendi rafından alıp bırakabilirsin.</small>';
 }
 function depotSignature() {
-  return JSON.stringify([S.depot.found, S.stock, S.bags, S.modules]);
+  const key = ui.modal.key;
+  return S.depot.found.includes(key) ? JSON.stringify([S.stock[key], S.bags]) : 'locked';
 }
 
 // İki kat eşya. Bir kutu kaydığında altında kalan iki nesne erişilebilir olur.
@@ -723,13 +759,13 @@ function renderSearch(part) {
     <div class="actions"><button class="ghost-btn" id="back-to-stock">Depoya dön</button>
       <span id="search-note" role="status"></span></div></div>`;
   const tray = $('.tray-floor');
-  $('#back-to-stock').onclick = () => { ui.modal.search = null; renderModal(); };
+  $('#back-to-stock').onclick = closeModal;
   const piece = document.createElement('button');
   piece.className = 'uncovered';
   piece.style.gridArea = (1 + Math.floor(target / 4)) + ' / ' + (1 + target % 4);
   piece.innerHTML = partIcon(part);
   piece.setAttribute('aria-label', label + ' bul');
-  piece.onclick = () => act('search', { part, moves: [...moves] });
+  piece.onclick = () => act('solve', { part, moves: [...moves] });
   tray.appendChild(piece);
   const objects = [];
   function reveal() {
@@ -789,87 +825,55 @@ function renderSearch(part) {
   reveal();
 }
 
+const rackHints = {
+  sigorta: 'Üç kart çiftini eşleştir.',
+  conta: 'Contayı sabitlemek için cıvataları 1’den 6’ya çapraz sırayla sık.',
+  valf: 'Giriş ve tahliye düğmeleriyle basıncı tam 17 bara getir.',
+  jiroskop: 'Üç ışığı tepeye getir. Her halka bir içteki halkayı ters çevirir.',
+};
+
 function renderDepot() {
-  const { cards, found } = S.depot;
+  const part = ui.modal.key;
   ui.sig.modal = depotSignature();
-  if (ui.modal.search && !found.includes(ui.modal.search)) return renderSearch(ui.modal.search);
-  ui.modal.search = null;
-  const bag = myBag();
-  body.innerHTML = `<h2 id="dlg-title">Parça deposu</h2>
-    ${hint('Kartları eşleştir veya Ara’ya basıp çekmeceyi karıştır. Bulduğun parçayı Al ile çantana koy.')}
-    <div class="supply-depot">
-      <div>
-        <div class="memory">${cards.map((key, i) =>
-          `<button data-card="${i}" ${found.includes(key) ? 'class="taken" disabled' : ''}></button>`
-        ).join('')}</div>
-        <div class="shelves">${Object.keys(STOCK).map(k => {
-          const held = bag.includes(k), open = found.includes(k), empty = !E.available(S,k);
-          const search = !open && STOCK[k].search;
-          const label = held ? 'Bırak' : search ? 'Ara' : !open ? 'Kart' : !S.stock[k] ? 'Kullanıldı' : empty ? 'Ekipte' : 'Al';
-          return `<button data-part-id="${k}" class="${held ? 'held' : search ? 'searchable' : ''}" ${!held && !search && (!open || empty || bag.length >= 2) ? 'disabled' : ''}>
-            ${partIcon(k)}<span>${STOCK[k].label}</span><b>${label}</b></button>`;
-        }).join('')}</div>
-      </div>
-      <div>
-        <div class="depot-tabs">
-          <button data-page="board">Pano</button><button data-page="inventory">Envanter</button>
-        </div>
-        <div id="depot-info"></div>
-        <p class="bag-note">${bag.length && !Object.keys(MODULES).some(k => S.modules[k].status === 'broken' && !E.extraParts(S,k,session.me).length) ?
-          'Parçalar aynı göreve ait değil veya görev bitti. Fazla parçayı bırak.' : 'İstasyona dönmek için yukarı yürü.'}</p>
-        <button id="leave-depot" class="primary">Sandığı kapat</button>
-      </div>
-    </div>`;
-  const selectPage = page => {
-    ui.modal.page = page;
-    body.querySelectorAll('[data-page]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.page === page)));
-    $('#depot-info').innerHTML = page === 'inventory' ? inventory() : supplyBoard();
-  };
-  body.querySelectorAll('[data-page]').forEach(b => b.onclick = () => selectPage(b.dataset.page));
-  selectPage(ui.modal.page || 'board');
-  $('#leave-depot').onclick = closeModal;
-  body.querySelectorAll('[data-part-id]').forEach(button => {
-    const part = button.dataset.partId;
-    button.onclick = () => {
-      if (STOCK[part].search && !found.includes(part)) {
-        ui.modal.search = part;
-        renderModal();
-      } else act(bag.includes(part) ? 'return' : 'take', { part });
-    };
-  });
-  const buttons = [...body.querySelectorAll('[data-card]')];
-  let first = null, locked = false, timer;
-  function flip(i, open) {
-    const key = cards[i], b = buttons[i];
-    b.classList.toggle('revealed', open);
-    b.setAttribute('aria-label', open ? STOCK[key].label : 'Kapalı kart ' + (i + 1));
-    b.innerHTML = open ? partIcon(key) + '<span>' + STOCK[key].label + '</span>' : '?';
+  const title = '<h2 id="dlg-title">' + partIcon(part) + STOCK[part].label + '</h2>';
+  if (!S.depot.found.includes(part)) {
+    if (part === 'kablo') return renderSearch(part);
+    body.innerHTML = '<div class="solo-task rummage bench">' + title + hint(rackHints[part]) +
+      '<div class="mechanism"></div><output aria-live="polite"></output></div>';
+    disposePuzzle = rackPuzzle(body, part, S.depot, partIcon, moves => act('solve', { part, moves }));
+    return;
   }
-  buttons.forEach((b, i) => {
-    flip(i, b.disabled);
-    b.onclick = () => {
-      if (locked || first === i || b.disabled) return;
-      flip(i, true);
-      if (first === null) { first = i; return; }
-      locked = true;
-      if (cards[first] === cards[i]) {
-        const pair = { first, second: i };
-        timer = setTimeout(() => renderModal(), 1800);
-        act('collect', pair);
-      } else {
-        timer = setTimeout(() => {
-          flip(first, false); flip(i, false);
-          first = null; locked = false;
-        }, 750);
-      }
-    };
-  });
-  disposePuzzle = () => clearTimeout(timer);
+  const held = myBag().includes(part), full = myBag().length >= 2;
+  const ready = E.available(S, part) > 0;
+  const status = held ? 'Çantanda' : !S.stock[part] ? 'Kullanıldı' : !ready ? partStatus(part) || 'Ekipte'
+    : full ? 'Çantan dolu. Bir parçayı kendi rafına bırak.' : 'Kilit açıldı';
+  body.innerHTML = `<div class="solo-task rummage bench">${title}
+    <div class="pickup">${partIcon(part)}<strong>${status}</strong></div>
+    <div class="rack-controls"><button id="leave-depot">Kapat</button>
+    ${held || (ready && !full) ? '<button class="primary" data-part-id="'+part+'">'+(held ? 'Bırak' : 'Al')+'</button>' : ''}</div></div>`;
+  $('#leave-depot').onclick = closeModal;
+  const button = body.querySelector('[data-part-id]');
+  if (button) button.onclick = () => act(held ? 'return' : 'take', { part });
 }
+
+function paintRacks() {
+  for (const [key,rack] of Object.entries(racks)) {
+    const el = $('#rack-' + key);
+    const state = !S.depot.found.includes(key) ? '' : !S.stock[key] ? '✓' :
+      myBag().includes(key) ? 'Çantanda' : E.available(S,key) ? 'Al' : 'Ekipte';
+    el.classList.toggle('near', P?.room === 'depot' && rackAt(P) === key);
+    el.querySelector('b').textContent = state || STOCK[key].label;
+  }
+}
+
+for (const [key, {x,y}] of Object.entries(racks)) {
+  $('#depot-map').insertAdjacentHTML('beforeend',
+    `<div class="rack" id="rack-${key}" style="left:${x}px;top:${y}px" aria-label="${STOCK[key].label}">${partIcon(key)}<b></b></div>`);
+}
+
 
 function renderModule(k) {
   const m = MODULES[k], st = S.modules[k], plan = ui.plans[k];
-  const job = S.jobs[k];
   if (st.status === 'broken') plan.parts = { ...m.needs };
   const title = k === 'life' && st.status === 'broken'
     ? '<h2 id="dlg-title">O₂</h2>'
@@ -885,14 +889,12 @@ function renderModule(k) {
       (extra.length ? '<h3>Depoya bırak</h3>' + extra.map(id => '<span>' + partIcon(id) + STOCK[id].label + '</span>').join('') : '') +
       (missing.length ? '<h3>Depodan al</h3>' : '') +
       missing.map(id => '<span>' + partIcon(id) + STOCK[id].label + '</span>').join('') +
-      '<p>Yeşil yoldan aşağı yürü. Depoda malzeme sandığını E ile aç.</p></div>';
+      '<p>Yeşil yoldan aşağı yürü. İlgili rafı E ile aç.</p></div>';
     return;
   }
   let planHtml;
-  if (job) {
-    planHtml = '<p>Onarım sürüyor · <b id="left-min">' + Math.ceil(job.left) + ' dk</b></p>';
-  } else if (st.status === 'fixed') {
-    planHtml = k === 'power' ? '<div id="pz"></div><div class="actions"><button class="primary" id="apply-lines">Uygula · 5 dk</button></div>' : '';
+  if (st.status === 'fixed') {
+    planHtml = k === 'power' ? '<div id="pz"></div><div class="actions"><button class="primary" id="apply-lines">Uygula</button></div>' : '';
   } else {
     planHtml = '<div id="pz"></div><div id="sum"></div>';
   }
@@ -936,26 +938,46 @@ function updateSummary(k) {
   el.innerHTML = `
     ${list(errors.slice(0, 1), 'errs')}
     <div class="actions">
-      <button class="primary" id="go" ${chk.ok ? '' : 'disabled'}>${k === 'life' ? '<span aria-hidden="true">✓</span><span class="sr">Onar</span>' : 'Görevi başlat'}</button>
-      ${k === 'life' ? '' : '<span class="note">' + m.minutes + ' dk</span>'}
+      <button class="primary" id="go" ${chk.ok ? '' : 'disabled'}>${k === 'life' ? '<span aria-hidden="true">✓</span><span class="sr">Onar</span>' : 'Onar'}</button>
     </div>`;
   $('#go').onclick = start;
 }
 
 function renderRocket() {
-  const checks = E.launchChecks(S);
-  const vchk = E.checkVerify(S);
+  ui.sig.modal = rocketSignature();
+  if (S.verifying) {
+    teamPanel(body,S,session.me,p => esc(label(players[p.id] || p)),act);
+    return;
+  }
+  if (E.allFixed(S) && !S.consoleDone) {
+    consolePanel(body,ui.cache,act);
+    return;
+  }
   const ok = E.canLaunch(S);
-  const why = E.allFixed(S) && !S.verified && !S.verifying ? vchk.errors.slice(0, 1) : [];
+  const tip = !S.consoleDone ? 'Üç modülü onararak Java konsolunu aç.' :
+    S.verified ? (ok ? 'Ekip hazır. Kalkışa geç!' : 'Kalkış koşullarını kontrol et.') :
+    'Son kontrolü başlat. Her oyuncu kendi panelini tamamlasın.';
   body.innerHTML = `<h2 id="dlg-title">Dönüş kapsülü</h2>
-    ${hint(S.verified ? "Kapsül dolunca Kalkış’a bas." : "Üç modülü onar, ardından son kontrolü başlat.")}
-    <ul class="checks slim">${checks.map((c) => `<li class="${c.ok ? 'ok' : ''}"><span>${c.label}</span><em>${c.detail}</em></li>`).join('')}</ul>
-    ${list(why, 'errs')}
-    <div class="actions"><button class="ghost-btn" id="do-verify" ${vchk.ok ? '' : 'disabled'}>Son kontrol · ${ROCKET.verify.minutes} dk</button>
+    ${hint(tip)}
+    ${S.consoleDone ? '<p class="java-success">✓ Java &gt; Hello World</p>' : ''}
+    <ul class="checks slim">${E.launchChecks(S).map(c => `<li class="${c.ok ? 'ok' : ''}"><span>${c.label}</span><em>${c.detail}</em></li>`).join('')}</ul>
+    <div class="actions">${S.verified ? '' : `<button class="primary" id="do-verify" ${E.checkVerify(S).ok ? '' : 'disabled'}>Son kontrol</button>`}
     <button class="primary go" id="do-launch" ${ok ? '' : 'disabled'}>Kalkış</button></div>`;
-  $('#do-verify').onclick = () => act('verify');
+  $('#do-verify')?.addEventListener('click', () => act('verify'));
   $('#do-launch').onclick = () => act('launch');
 }
+function rocketSignature() {
+  return JSON.stringify([S.consoleDone,S.verified,S.verifying,S.checks,
+    S.checks.map(p=>players[p.id]?.nick),E.launchChecks(S).map(c=>c.ok)]);
+}
+function openTeam() {
+  if (!P || !S.verifying || ui.ended || ui.modal?.type==='rocket') return;
+  closeModal();
+  $('#lobby').hidden = true;
+  toggleDrawer(false);
+  openModal('rocket');
+}
+$('#team-chip').onclick = openTeam;
 
 // ================= HUD ve görev paneli =================
 function setIfChanged(id, html) {
@@ -967,6 +989,7 @@ function renderProgress() {
   const tasks = E.missionTasks(S);
   const pending = tasks.filter(t => !t.done);
   const done = tasks.length - pending.length;
+  if (!ui.ended) tree.set(done);
   const count = done + '/' + tasks.length;
   for (const id of ['#hud-progress', '#panel-progress']) {
     const bar = $(id);
@@ -993,22 +1016,21 @@ function renderHUD() {
   bar.style.setProperty('--time-color', 'hsl(' + (120 * fraction + 48 * Math.max(0, fraction - .5)) + ', 90%, 58%)');
   bar.setAttribute('aria-valuetext', E.hm(left));
   renderProgress();
+  if (P?.room === 'depot') paintRacks();
   const depot = $('#t-depot');
   depot.textContent = 'Depo · ' + S.depot.found.length + '/' + Object.keys(STOCK).length;
   depot.className = 'tag ' + (E.depotComplete(S) ? 'fixed' : 'repairing');
   const n = E.nova(S, session.me);
   $('#nova-text').textContent = P?.room === 'depot'
-    ? (myBag().length && n.target !== 'depot' ? 'İstasyona dönmek için yukarı yürü.' : 'Sandık aşağıda. E ile aç, parçalarını al.')
+    ? (myBag().length && n.target !== 'depot' ? 'İstasyona dönmek için yukarı yürü.' : 'Simgeli rafa yaklaş, E ile görevi aç.')
     : n.text;
 
   for (const [k, m] of Object.entries(MODULES)) {
     const st = S.modules[k].status;
     $(`#z-${k}`).className = `zone ${st}`;
-    const job = S.jobs[k];
-    const pct = job ? (1 - job.left / job.total) * 100 : 0;
-    setIfChanged(`#t-${k}`, `${m.short}<span class="sr"> · ${E.statusText(st)}</span>${job ? `<span class="pb"><i style="width:${pct.toFixed(0)}%"></i></span>` : ''}`);
+    setIfChanged(`#t-${k}`, `${m.short}<span class="sr"> · ${E.statusText(st)}</span>`);
     $(`#t-${k}`).className = `tag ${st}`;
-    for (const p of m.fix) showPatch(p, st === 'fixed', st === 'repairing');
+    for (const p of m.fix) showPatch(p, st === 'fixed');
   }
   const rs = S.verified ? 'fixed' : E.allFixed(S) ? 'repairing' : 'broken';
   $('#z-rocket').className = `zone round ${rs}`;
@@ -1019,25 +1041,26 @@ function renderHUD() {
   checkFamily();
   checkFails();
 
-  const job = ui.modal && S.jobs[ui.modal.type === 'mod' ? ui.modal.key : 'rocket'];
-  if (job && $('#left-min')) $('#left-min').textContent = `${Math.ceil(job.left)} dk`;
-
-  // açık pencere: durum değişince yeniden çiz (bulmaca ilerlemesi ve seçimler korunur)
+  $('#team-chip').hidden = !S.verifying;
+  if (S.verifying && !ui.teamOpened && P && !ui.ended) {
+    ui.teamOpened = true;
+    openTeam();
+  }
   if (ui.modal) {
-    const sig = ui.modal.type === 'depot' ? depotSignature() : JSON.stringify([S.modules, S.circuit, myBag(), S.verified, S.verifying,
-      ui.modal.type === 'rocket' ? E.launchChecks(S).map((c) => c.ok) : 0]);
+    const sig = ui.modal.type === 'depot' ? depotSignature() :
+      ui.modal.type === 'rocket' ? rocketSignature() : JSON.stringify([S.modules,S.circuit,myBag()]);
     if (ui.sig.modal !== sig) { const first = ui.sig.modal == null; ui.sig.modal = sig; if (!first) renderModal(); }
   }
 }
-function showPatch(id, on, working = false) {
-  const el = $(`#${id}`);
-  if (!working && el.classList.contains('working')) {
-    if (id === 'fix_leak') $('#landing-arc').style.clipPath = '';
-    el.classList.remove('working');
-    el.style.clipPath = '';
-  }
+function showPatch(id, on) {
+  const el = $('#'+id);
   if (on && !el.classList.contains('on')) {
     el.classList.add('on');
+    if (!reduced && el.animate) {
+      const sweep = [{clipPath:'inset(100% 0 0)'},{clipPath:'inset(0% 0 0)'}];
+      el.animate(sweep,850);
+      if (id==='fix_leak') $('#landing-arc').animate(sweep,850);
+    }
     if (!reduced) {
       const s = document.createElement('div');
       s.className = 'spark';
@@ -1056,7 +1079,7 @@ function updatePrompt() {
   const t = !P || ui.modal || overlayOpen() ? null : nearTarget();
   if (!t) { promptEl.hidden = true; return; }
   promptEl.hidden = false;
-  promptEl.textContent = 'E';
+  promptEl.textContent = t.type === 'depot' ? 'E · ' + STOCK[t.key].label : 'E';
   promptEl.style.left = `${P.x}px`;
   promptEl.style.top = `${P.y - 112}px`;
 }
@@ -1076,6 +1099,64 @@ function snow(dt) {
 }
 
 // Yalnızca istasyon resmindeki dumanı, çıkış noktası sabit kalacak şekilde dalgalandır.
+// Bayrak, istasyon ve final planında aynı konumda görünür.
+const flagCanvas = $('#ted-flag');
+const flagLogo = document.createElement('img');
+let waveFlag;
+flagLogo.onload = () => {
+  const c = flagCanvas.getContext('2d');
+  c.scale(2,2);
+  const rect = (x,y,w,h,color) => { c.fillStyle = color; c.fillRect(x,y,w,h); };
+  const ink = '#0b1236';
+  // Metal ayak ve karo üzerine düşen gölge.
+  c.fillStyle = '#0d174b88';
+  c.beginPath(); c.ellipse(21,100,18,5,0,0,Math.PI*2); c.fill();
+  rect(4,94,24,8,ink);
+  rect(6,95,20,5,'#55669c');
+  rect(7,95,18,2,'#b8caff');
+  rect(10,90,12,6,ink);
+  rect(12,91,8,4,'#8397cb');
+  rect(13,6,6,86,ink);
+  rect(14,6,3,86,'#7c92c4');
+  rect(14,6,1,86,'#dfedff');
+  rect(12,3,8,7,ink);
+  rect(13,4,6,5,'#df852f');
+  rect(14,4,4,3,'#ffe68b');
+
+  // Küçük ölçekte okunabilmesi için logonun yuvarlak amblemini kullan.
+  const cloth = document.createElement('canvas');
+  cloth.width = 136; cloth.height = 86;
+  const fabric = cloth.getContext('2d');
+  fabric.fillStyle = '#292e6f';
+  fabric.fillRect(0,0,136,86);
+  fabric.drawImage(flagLogo,0,0,flagLogo.naturalHeight,flagLogo.naturalHeight,36,11,64,64);
+  // Dalga direğe bağlı kenardan serbest uca ilerler.
+  let lastFrame = -1;
+  waveFlag = t => {
+    const frame = Math.floor(t * 30);
+    if (frame === lastFrame) return;
+    lastFrame = frame;
+    c.clearRect(19, 10, 71, 70);
+    const wind = 3.4*t + 0.35*Math.sin(t*1.6);
+    for (let x=0; x<68; x++) {
+      const u = x/67;
+      const phase = x*.105 - wind;
+      const ripple = 4.6*Math.sin(phase) + 1.1*u*Math.sin(phase*2.2 + .7);
+      const y = 16 + Math.round(2*u*(2.5 + ripple))/2;
+      rect(19+x,y-1,1,46,ink);
+      c.drawImage(cloth,x*2,0,2,86,19+x,y,1,43);
+      const light = Math.cos(phase);
+      c.globalAlpha = Math.abs(light)*(.1+.15*u);
+      rect(19+x,y,1,43,light>0 ? '#9ccaff' : '#020520');
+      c.globalAlpha = 1;
+      rect(19+x,y,1,1,'#92aff5');
+      rect(19+x,y+42,1,1,'#141945');
+    }
+    for (const y of [17,55]) rect(13,y,7,2,'#ffca69');
+  };
+  waveFlag(0);
+};
+flagLogo.src = 'assets/tedu.svg';
 const station = $('#stage .bg');
 const vapor = $('#vapor').getContext('2d');
 let shipTime = 0;
@@ -1104,39 +1185,8 @@ function animateVapor(t) {
 }
 function shipEffects(dt) {
   if (!ui.paused) shipTime += dt;
-  const c = snowCtx, t = shipTime;
-  animateVapor(t);
-  c.save();
-  for (const [key, m] of Object.entries(MODULES)) {
-    if (S.modules[key].status === 'fixed') continue;
-    const task = S.jobs[key];
-    if (!task) continue;
-    const left = task.left / task.total;
-    for (const id of m.fix) {
-      const patch = $('#' + id);
-      const { x, y } = PATCHES[id];
-      const w = patch.naturalWidth, h = patch.naturalHeight;
-      if (!w || !h) continue;
-      // Taramayla beraber gerçek onarım katmanını aşağıdan yukarı aç.
-      patch.style.clipPath = 'inset(' + left * 100 + '% 0 0 0)';
-      if (id === 'fix_leak') $('#landing-arc').style.clipPath = patch.style.clipPath;
-      patch.classList.add('working');
-      const scan = Math.round(y + h * left);
-      const tip = Math.round(x + w * (.5 + .48 * Math.sin(t * 4)));
-      c.globalAlpha = .32;
-      c.fillStyle = '#47fff5'; c.fillRect(x, scan - 4, w, 9);
-      c.globalAlpha = 1;
-      c.fillStyle = '#acffff'; c.fillRect(x, scan - 1, w, 2);
-      c.fillStyle = '#fff'; c.fillRect(tip - 3, scan - 3, 6, 6);
-      for (let j = 0; j < 9; j++) {
-        const u = (t * 2.6 + j / 9) % 1;
-        c.globalAlpha = 1 - u;
-        c.fillStyle = j % 2 ? '#ffbe53' : '#fff8c8';
-        c.fillRect(Math.round(tip + Math.cos(j * 7) * u * 23), Math.round(scan - u * (22 + j) + u * u * 43), 2, 3);
-      }
-    }
-  }
-  c.restore();
+  waveFlag?.(shipTime);
+  animateVapor(shipTime);
 }
 
 // ================= final =================
@@ -1146,19 +1196,19 @@ function showEnd(win) {
   const sc = E.score(S);
   const tasks = E.missionTasks(S);
   const done = tasks.filter(task => task.done).length;
+  const watch = replay.hasClips() ? '<button id="watch-again" class="ghost-btn">Tekrarı izle</button>' : '';
   const again = session.mode === 'client' ? '' : `<button class="primary" id="again">${win ? 'Yeniden oyna' : 'Yeniden dene'}</button>`;
   $('#end-body').classList.toggle('lost', !win);
   $('#end-body').innerHTML = win ? `
     <h2>Mürettebat Noel sabahı evde!</h2>
-    <div class="stats"><div><b>${E.hm(sc.timeLeft)}</b><span>kalan süre</span></div><div><b>%${S.o2.toFixed(0)}</b><span>O₂</span></div>
-    <div><b>${sc.pts}</b><span>puan</span></div></div>
-    <div class="msgs">${Object.values(CREW).map((c) => `<p><b>${c.name}:</b> ${c.family}</p>`).join('')}</div>
-    <div class="actions">${again}</div>` : `
+    <div class="stats"><b>${E.hm(sc.timeLeft)}</b><span>Kalan süre</span></div>
+    <div class="msgs">${Object.values(players).filter(p => p.nick).map(p => `<p><b>${esc(p.nick)}:</b> ${CREW[p.role].family}</p>`).join('')}</div>
+    <div class="actions">${again}${watch}</div>` : `
     <h2>Görev başarısız</h2>
     <label class="lost-progress">Görev ilerlemesi <b>${done}/${tasks.length}</b>
       <progress value="${done}" max="${tasks.length}"></progress>
     </label>
-    <div class="actions">${again}</div>`;
+    <div class="actions">${again}${watch}</div>`;
   $('#end').hidden = false;
   const result = () => {
     cancelAnimationFrame(endAnim);
@@ -1170,17 +1220,26 @@ function showEnd(win) {
     if (btn) { btn.onclick = () => $('#btn-reset').click(); btn.focus(); }
     runSky(win);
   };
-  if (win) result();
-  else playEpilogue(result);
+  function watchReplay() {
+    cancelAnimationFrame(endAnim);
+    $('#epilogue').hidden = $('#end-body').hidden = $('#end-sky').hidden = true;
+    $('#film-skip').onclick = null;
+    replay.start(session.name, result);
+  }
+  $('#watch-again')?.addEventListener('click',watchReplay);
+  playEpilogue(watchReplay, win);
 }
 const filmArt = {
+  flag: flagCanvas,
   station, vapor: $('#vapor'), patches: document.querySelectorAll('.patch'),
   crew: document.createElement('img'), family: document.createElement('img'),
-  hues: [],
+  reunion: document.createElement('img'), hues: [],
 };
 filmArt.crew.src = 'assets/astronaut_walk.png';
 filmArt.family.src = 'assets/family.png';
-function playEpilogue(result) {
+filmArt.reunion.src = 'assets/reunion.png';
+function playEpilogue(result, win) {
+  $('#epilogue').setAttribute('aria-label', win ? 'Noel sabahı' : 'Yılbaşı gecesi');
   filmArt.hues = ROLE_ORDER.filter(role => Object.values(players).some(p => p.role === role))
     .map(role => CREW[role].hue);
   $('#end-body').hidden = $('#end-sky').hidden = true;
@@ -1190,25 +1249,57 @@ function playEpilogue(result) {
   skip.onclick = result;
   skip.focus();
   const start = performance.now();
-  const shots = [
+  const shots = win ? [
+    ['24 Aralık 2026 · Aurora-26', 'Mürettebat onarılan kapsüle doğru yürüyor.', '“Aurora-26, kalkış izni verildi. İyi yolculuklar!”'],
+    ['25 Aralık 2026 · Dünya', 'Mira ve babası eve dönen astronota sarılıyor.', '“Anne! Tam zamanında geldin!”'],
+    ['25 Aralık 2026 · Ev', 'Aile Noel ağacının yanında kucaklaşırken pencerede havai fişekler parlıyor.', '“Sana da kurabiye sakladık. Mutlu Noeller!”'],
+  ] : [
     ['31 Aralık 2026 · Aurora-26', 'Mürettebat istasyonda kalan kapsülün yanında.', 'Kapsül kalkamadı. Mürettebat yılbaşını aileleriyle geçiremedi.'],
     ['1 Ocak 2027 · Dünya', 'Babası, ağlayan Mira’yı boş sandalyenin yanında teselli ediyor.', 'Saat gece yarısını vurdu. Mira, annesinin sandalyesine baktı.'],
     ['1 Ocak 2027 · Dünya', 'Mira oyuncak astronotuna sarılırken dışarıda havai fişekler patlıyor.', '“Anne, kurabiyelerini sakladım. Keşke burada olsaydın.”'],
   ];
-  let lastShot = -1, lastDraw = -100;
+  // Kalkış son görevdir. Depoda olan ekip üyeleri de yıldızın yerleşmesini görür.
+  const treeDuration = win ? 2.6 : 0;
+  if (win) {
+    tree.set(6, true);
+    tree.set(7);
+    $('#film-place').textContent = shots[0][0];
+    $('#film-caption').textContent = 'Tüm görevler tamamlandı. Yıldız da yerini buldu!';
+    film.setAttribute('aria-label','İstasyondaki yılbaşı ağacının tepesinde altın bir yıldız parlıyor.');
+  }
+  let lastShot = -1, lastDraw = -100, previous = 0;
   function frame(now) {
-    const t = (now - start) / 1000;
-    if (t >= 12) { result(); return; }
+    const elapsed = (now - start) / 1000;
+    const t = elapsed - treeDuration;
+    if (t < 0) {
+      tree.tick(elapsed - previous);
+      previous = elapsed;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = '#060b22';
+      ctx.fillRect(0,0,800,450);
+      if (station.naturalWidth) ctx.drawImage(station,0,0,320,180,0,0,800,450);
+      ctx.drawImage(treeCanvas,95,0,400,450);
+      ctx.globalAlpha = Math.max(0,1-elapsed*5,1+t*3);
+      ctx.fillRect(0,0,800,450);
+      ctx.restore();
+      endAnim = requestAnimationFrame(frame);
+      return;
+    }
+    if (t >= epilogueDuration(win)) { result(); return; }
     const shot = t < 4.5 ? 0 : t < 8 ? 1 : 2;
     if (shot !== lastShot) {
       const [place, alt, text] = shots[shot];
       $('#film-place').textContent = place;
-      film.setAttribute('aria-label', alt);
+      film.setAttribute('aria-label', win && shot === 2 ? alt + ' Masada Noel kurabiyeleri var. Baba içinden “' + fatherThought + '” diye geçiriyor.' : alt);
       $('#film-caption').textContent = text;
     }
     if (shot !== lastShot || (!reduced && now - lastDraw >= 40)) {
-      if (t < 4.5 && !reduced) animateVapor(shipTime + t);
-      drawEpilogue(ctx, reduced ? [2, 6.2, 8.8][shot] : t, filmArt);
+      if (t < 4.5 && !reduced) {
+        waveFlag?.(shipTime + t);
+        if (!win) animateVapor(shipTime + t);
+      }
+      drawEpilogue(ctx, reduced ? [2, 6.2, 8.8][shot] : t, filmArt, win);
       lastDraw = now;
     }
     lastShot = shot;
@@ -1268,12 +1359,7 @@ function frame(now) {
   last = now;
   // simülasyon saati yalnız solo ve ev sahibinde ilerler
   if (session.mode && session.mode !== 'client' && ui.started && !S.failed && !S.launched) {
-    if (ui.ff > 0) {
-      const d = Math.min(ui.ff, dt * 18);
-      ui.ff -= d;
-      E.advance(S, d);
-      if (ui.ff <= 0) { ui.ff = 0; const cb = ui.ffDone; ui.ffDone = null; cb?.(); }
-    } else if (!ui.paused && !(session.mode === 'solo' && ui.modal)) {
+    if (!ui.paused && !(session.mode === 'solo' && ui.modal)) {
       E.advance(S, dt * SIM.RATE * (ui.fast ? SIM.FAST : 1));
     }
   }
@@ -1291,6 +1377,11 @@ function frame(now) {
     if (!p.el.hidden) drawWalker(p, dt);
   }
   updatePrompt();
+  if (ui.modal && !ui.ended) replay.sample(now);
+  // Depoda veya bir bulmacadayken tamamlanan işler dönüşte görünür.
+  if (ui.started && !ui.ended && !ui.paused && !ui.modal && !overlayOpen() && P?.room === 'station') {
+    tree.tick(dt);
+  }
   if (P?.room === 'depot') snowCtx.clearRect(0, 0, MAP_W, MAP_H);
   else snow(dt);
   if (ui.started && !ui.ended && !reduced && P?.room !== 'depot') shipEffects(dt);

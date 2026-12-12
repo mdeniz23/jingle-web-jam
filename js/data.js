@@ -16,16 +16,15 @@ export const RATES = {
   o2Normal: 0.04,     // onarıldıktan sonra
   energyBackup: 0.12, // güç dağıtımı arızalıyken yedek batarya tükenir
   energySolar: -0.06, // onarıldıktan sonra güneş panelleri şarj eder (negatif = artış)
-  capsuleCharge: 1.0, // güç onarıldı + kapsül hattı açıksa
 };
 
 export const LAUNCH_RULES = { minO2: 20, minCapsule: 100 };
 
 export const STOCK = {
   sigorta: { label: 'Sigorta' },
-  kablo: { label: 'Kablo demeti', search: true },
+  kablo: { label: 'Kablo demeti' },
   conta: { label: 'O₂ contası' },
-  valf: { label: 'Valf', search: true },
+  valf: { label: 'Valf' },
   jiroskop: { label: 'Jiroskop modülü' },
 };
 
@@ -33,21 +32,21 @@ export const MODULES = {
   power: {
     hint: 'Üç çıkışı besle, laboratuvarı boş bırak. Devre kapanınca E’ye art arda bas.',
     name: 'Güç Dağıtım Modülü', short: 'Güç',
-    minutes: 40, needs: { sigorta: 1, kablo: 1 }, deps: [],
+    needs: { sigorta: 1, kablo: 1 }, deps: [],
     zone: { x: 85, y: 375, w: 210, h: 120 }, label: { x: 190, y: 370 },
     puzzle: 'power', crew: 'deniz', fix: ['fix_hatch'],
   },
   life: {
     hint: 'Buzları basılı tutarak erit. Hortumu bağla, basınç yeşile gelince vanayı bırak.',
     name: 'Yaşam Destek (O₂)', short: 'Yaşam destek',
-    minutes: 45, needs: { conta: 1, valf: 1 }, deps: [],
+    needs: { conta: 1, valf: 1 }, deps: [],
     zone: { x: 545, y: 140, w: 190, h: 95 }, label: { x: 640, y: 135 },
     puzzle: 'oxygen', crew: 'elif', fix: ['fix_leak'],
   },
   nav: {
     hint: 'Fareyle Dünya’yı bul. A/D veya ← → ile gemiyi 4 saniye dengede tut.',
     name: 'Yönelim ve Navigasyon', short: 'Yönelim',
-    minutes: 35, needs: { jiroskop: 1 }, deps: [],
+    needs: { jiroskop: 1 }, deps: [],
     zone: { x: 800, y: 440, w: 280, h: 110 }, label: { x: 940, y: 432 },
     puzzle: 'calib', crew: 'mert', fix: ['fix_nose', 'fix_fin'],
   },
@@ -55,7 +54,6 @@ export const MODULES = {
 
 export const ROCKET = {
   zone: { cx: 940, cy: 200, r: 108 }, label: { x: 940, y: 84 },
-  verify: { minutes: 15 },
 };
 
 // Güç yönlendirme bulmacası: yedek kapasite 12 kW
