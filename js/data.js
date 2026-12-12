@@ -22,9 +22,9 @@ export const RATES = {
 export const LAUNCH_RULES = { minO2: 20, minCapsule: 100 };
 
 export const BOTS = {
-  SPARK: { name: 'SPARK', skill: 'power', skillLabel: 'Elektronik ve güç', battery: 60, max: 60, color: '#ffb547', dock: { x: 520, y: 612 } },
-  PATCH: { name: 'PATCH', skill: 'mech', skillLabel: 'Mekanik ve yaşam destek', battery: 60, max: 60, color: '#5fd4ff', dock: { x: 580, y: 612 } },
-  SCOUT: { name: 'SCOUT', skill: 'scan', skillLabel: 'Tarama, kalibrasyon, doğrulama', battery: 50, max: 50, color: '#c49bff', dock: { x: 640, y: 612 } },
+  SPARK: { name: 'SPARK', skill: 'power', skillLabel: 'Elektronik ve güç', battery: 60, max: 60, color: '#ffb547', dock: { x: 690, y: 606 } },
+  PATCH: { name: 'PATCH', skill: 'mech', skillLabel: 'Mekanik ve yaşam destek', battery: 60, max: 60, color: '#5fd4ff', dock: { x: 750, y: 606 } },
+  SCOUT: { name: 'SCOUT', skill: 'scan', skillLabel: 'Tarama, kalibrasyon, doğrulama', battery: 50, max: 50, color: '#c49bff', dock: { x: 810, y: 606 } },
 };
 
 export const RECHARGE = { battery: 25, energy: 8, minutes: 15 };
@@ -137,20 +137,21 @@ export const CIRCUIT = {
   },
 };
 
+// Mürettebat = oyuncular. Katılma sırasına göre rol alırlar; ev sahibi her zaman Komutan Ada'dır.
+// hue: kask camının rengi (CSS hue-rotate), mod: aile mesajının açıldığı modül.
 export const CREW = {
-  ada: { name: 'Komutan Ada', role: 'Görev komutanı (siz yönetiyorsunuz)' },
-  deniz: { name: 'Deniz', role: 'Elektrik mühendisi', pos: { x: 228, y: 455 },
-    walk: { sheet: 'assets/deniz_walk.png', w: 67, h: 72, face: -1, route: [[228, 456], [150, 412], [262, 414], [205, 470]] },
-    hint: 'Bus-B tamamen gitti. Lab hattının izolasyonu çok düşük, orayı tekrar açarsak sigorta yine atar.',
+  ada: { name: 'Komutan Ada', role: 'Görev komutanı', hue: 0, color: '#5fd4ff', mod: 'verify',
+    family: 'Annecim, kurabiyeleri pencereye dizdik. Sen gelince fırına gireceklerdi ama çoktan bitti! — Mira (6)' },
+  deniz: { name: 'Deniz', role: 'Elektrik mühendisi', hue: 150, color: '#ffb547', mod: 'power',
     family: 'Babacığım, ağaç süsledik ama tepe yıldızını sana sakladık. Sen takacaksın! — Ela (7)' },
-  elif: { name: 'Dr. Elif', role: 'Yaşam destek uzmanı', pos: { x: 552, y: 217 },
-    walk: { sheet: 'assets/elif_walk.png', w: 59, h: 68, face: 1, route: [[552, 217], [470, 224], [630, 222], [560, 226]], note: true },
-    hint: 'Islık sesi 4. bölmeden geliyor. Conta da valf de lazım, stokta tek conta var, dikkat.',
+  elif: { name: 'Dr. Elif', role: 'Yaşam destek uzmanı', hue: 260, color: '#ff7ab8', mod: 'life',
     family: 'Annem kurabiyeleri yaptı, senin payını kimse yemeyecek. Söz! — Kerem' },
-  mert: { name: 'Pilot Mert', role: 'Navigasyon', pos: { x: 985, y: 530 },
-    hint: 'Konsol Bus-B’den besleniyor; güç gelmeden kalibrasyon yapamayız. Polaris referansıyla hizalayacağız.',
+  mert: { name: 'Pilot Mert', role: 'Navigasyon', hue: 95, color: '#7dff9b', mod: 'nav',
     family: 'Yolunu gözlüyoruz. Pencereden bakıp her parlayan yıldızı sen sanıyoruz. — Annen' },
 };
+export const ROLE_ORDER = ['ada', 'deniz', 'elif', 'mert'];
+export const SPAWN = { x: 560, y: 470 };
+export const SPAWN_OFFSETS = [[0, 0], [-44, 10], [44, 10], [0, 38]];
 
 // Yönelim kalibrasyonu hedefi (derece)
 export const CALIB_TARGET = { pitch: 12, yaw: -7, roll: 18, tol: 2 };

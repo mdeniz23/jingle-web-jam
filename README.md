@@ -4,7 +4,7 @@
 
 24 Aralık 2026, 22:00 UTC. Aurora-26 istasyonunda güç dağıtımı, yaşam destek ve yönelim sistemleri arızalandı ve otomatik kalkış izni kilitlendi. Dört astronotun Noel sabahı 06:00'da evde olması gerekiyor. Dönüş yolculuğu 120 dakika sürdüğü için onarım ve ayrılış için **360 simülasyon dakikası** var.
 
-Oyuncu, Dünya'daki görev kontrol ekibi adına **Komutan Ada**'yı yönetir. Astronotlar adım adım yürür (4 kareli yürüme, adım tozu), dururken nefes alıp verir (4 kareli bekleme döngüsü); Deniz ve Dr. Elif odalarında devriye gezer, yanlarına gidince durup size döner, Pilot Mert konsolda çalışır. İstasyonda yürür, modüllere girer, sensörleri ve kayıtları okuyup arızayı teşhis eder, micro-botlara görev atar ve onarım prosedürünü (bulmacayı) çözer. Her onarım **dönüş kapsülünün üzerinde görünür**: açık kapak kapanır, O₂ sızıntısı durur, burun ve kanat düzelir, uyarı ışığı yeşile döner.
+Oyun **tek başına** ya da **4 bilgisayara kadar ekip hâlinde** oynanır. Her oyuncu mürettebattan birini (Komutan Ada, Deniz, Dr. Elif, Pilot Mert) yönetir ve odaya katıldığı anda istasyonun ortasında ışınlanarak belirir. Astronotlar adım adım yürür, dururken nefes alıp verir. İstasyonda dolaşıp modüllere girer, sensörleri ve kayıtları okuyup arızayı teşhis eder, micro-botlara görev atar ve onarım prosedürünü (bulmacayı) çözersiniz. Her onarım **dönüş kapsülünün üzerinde görünür**: açık kapak kapanır, O₂ sızıntısı durur, burun ve kanat düzelir, uyarı ışığı yeşile döner.
 
 ## Hızlı başlangıç
 
@@ -20,6 +20,33 @@ npm test             # simülasyon kuralları testleri (Node 18+)
 
 Derleme adımı ve bağımlılık yok: düz HTML + CSS + JavaScript (ES modules).
 
+## Çok oyunculu: diğer bilgisayarlar nasıl bağlanır?
+
+Sunucu yok. **Ev sahibi** bilgisayar (sunumda projektöre bağlı olan) simülasyonu çalıştırır; diğerleri ona WebRTC ile doğrudan bağlanır. Eşleşme için PeerJS'in ücretsiz sinyal sunucusu kullanılır, API anahtarı gerekmez.
+
+1. Ev sahibi siteyi açar → **Oda aç**. Ekranda 4 harfli kod (ör. `ZFTX`), katılma adresi ve QR kod çıkar.
+2. Diğer bilgisayarlar ya da telefonlar aynı adresi açar, kodu girip **Katıl**'a basar veya QR'ı okutur (`?oda=ZFTX`).
+3. Her katılan sıradaki rolü alır (Deniz → Dr. Elif → Pilot Mert) ve **ortada belirir**. En fazla 4 kişi.
+4. Ev sahibi **Görevi başlat** dediğinde süre işlemeye başlar. Geç katılan da ortada belirir.
+5. Herkes kendi astronotunu yürütür; onarım planları, taramalar, şarj ve kalkış kararları ev sahibine gider, orada doğrulanıp herkese yayınlanır.
+
+| Konu | Davranış |
+|---|---|
+| Simülasyon saati | Yalnız ev sahibinde ilerler, saniyede 4 kez herkese gönderilir |
+| Konumlar | Her oyuncu kendi konumunu saniyede 15 kez gönderir, diğerleri yumuşatılarak çizilir |
+| Pencere açıkken | Tek oyunculuda süre durur; ekip oyununda akmaya devam eder (ekip baskısı) |
+| Duraklat / hızlandır / sıfırla | Yalnız ev sahibi |
+| Bağlantı kopması | 6 sn ses vermeyen oyuncu istasyondan düşer; yeniden katılınca ortada belirir |
+| İnternetsiz test | Adrese `?yerel` ekleyin: aynı tarayıcının sekmeleri BroadcastChannel ile bağlanır |
+
+### Sunum günü kontrol listesi
+
+- Site GitHub Pages'te yayında olmalı (WebRTC için HTTPS şart; `localhost` da çalışır).
+- **Yarışma Wi-Fi'ı WebRTC'yi engelleyebilir** (misafir ağları cihazları birbirinden yalıtır). Yedek: ekibin tüm cihazları aynı **telefon hotspot'una** bağlansın.
+- Prova: sunumdan önce iki bilgisayarla oda açıp katılmayı deneyin.
+- B planı: bağlantı kurulamazsa ev sahibi **Tek başına** modunda oynar; ya da sunum bilgisayarında `?yerel` ile iki sekme açılıp yan yana gösterilir.
+- Jüri katılımı için lobideki QR'ı projektörde gösterin: telefonla okutan jüri üyesi istasyonda belirir (dokunarak yürür).
+
 ## Nasıl oynanır
 
 | Eylem | Kontrol |
@@ -27,6 +54,7 @@ Derleme adımı ve bağımlılık yok: düz HTML + CSS + JavaScript (ES modules)
 | Yürü | `W A S D` / ok tuşları **veya** haritada bir yere tıkla (A* yol bulma) |
 | Modül / kapsül / mürettebat ile etkileşim | Yaklaş ve `E` (ya da doğrudan tıkla) |
 | Pencereyi kapat | `Esc` |
+| Görev paneli (kalkış koşulları, arızalar, botlar, kayıt) | `G` veya sağ üstteki düğme |
 | Duraklat / hızlandır ×4 | `P` / `F` veya üst bardaki düğmeler |
 
 Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama kararın kendisi (tarama, onarım, şarj) simülasyon dakikası harcar.
@@ -68,7 +96,7 @@ Kazanma: tüm kalkış koşulları yeşil + kalkış izni.
 |---|---|
 | Problem çözümü ve strateji (%25) | Kayıtlardan teşhis, parça seçimi, bağımlılık (güç → yönelim), paralel bot planlama, enerji/şarj ödünleşimi, NOVA önceliklendirmesi |
 | UX / UI (%25) | Tek ekranda harita + HUD + kalkış kontrol listesi; her geçersiz işlem nedeniyle açıklanır; klavye ve fare; görünür odak; `prefers-reduced-motion` desteği |
-| Özgünlük (%15) | Onarımlar kapsülün görüntüsünü adım adım değiştirir; yürünebilir pixel-art istasyon; aile mesajları güç planındaki bir seçime bağlı |
+| Özgünlük (%15) | 4 bilgisayara kadar sunucusuz ekip oyunu (QR ile katıl, ortada belir); onarımlar kapsülün görüntüsünü adım adım değiştirir; aile mesajları güç planındaki bir seçime bağlı |
 | Teknik işlevsellik (%15) | Arayüzden bağımsız saf simülasyon motoru (`engine.js`), `node --test` ile 15 test, sıfırlama, sabit adımlı zaman |
 | Noel ve uzay teması (%10) | Kar, girlanda, Noel ışıkları hattı, aile mesajları, Dünya'ya dönüş finali |
 | Sunum (%10) | Aşağıdaki 5 dakikalık akış |
@@ -82,14 +110,16 @@ js/data.js            # senaryo: tüm sayılar, sensörler, kayıtlar, müretteb
 js/engine.js          # simülasyon motoru: advance(), kurallar, doğrulama, NOVA
 js/world.js           # yürünebilir alanlar, A* yol bulma, oyuncu hareketi
 js/puzzles.js         # devre kartı, boru hattı, yıldız izleyici
-js/main.js            # arayüz, oyun döngüsü, pencereler, final
-assets/station.png    # harita (oyuncu, Deniz, Elif, saat silinmiş)
+js/main.js            # arayüz, oyun döngüsü, oturum (solo / ev sahibi / katılımcı), final
+js/net.js             # bağlantı katmanı: PeerJS (WebRTC) ve BroadcastChannel
+js/vendor/            # peerjs, qrcode-generator (CDN'siz çalışsın diye repoda)
+assets/station.png    # harita (görseldeki astronotlar, logo ve saat silinmiş)
 assets/astronaut.png  # oyuncu sprite'ı (haritadan kesildi)
-assets/*_walk.png     # 8 kareli sprite sheet'ler: 0-3 yürüme, 4-7 bekleme/nefes (oyuncu, Deniz, Elif)
-assets/crew_*.png     # mürettebat sprite'ları (haritadan kesildi)
+assets/astronaut_walk.png # 8 kareli sprite sheet: 0-3 yürüme, 4-7 bekleme/nefes (oyuncular kask rengiyle ayrılır)
 assets/fix_*.png      # kapsül onarım katmanları
 tools/build_assets.py # onarım katmanlarını üretir
-tools/extract_npcs.py # mürettebatı haritadan keser, yerlerini zeminle doldurur
+tools/extract_npcs.py # görseldeki astronotları keser, yerlerini zeminle doldurur
+tools/remove_mert.py  # konsol önündeki astronotu siler
 tools/build_walk.py   # tek sprite'tan yürüme + nefes alma animasyonu üretir
 tests/engine.test.js  # simülasyon testleri
 .github/workflows/pages.yml  # main'e push → test → GitHub Pages
@@ -109,7 +139,7 @@ tests/engine.test.js  # simülasyon testleri
 Bekleme karelerinde hiçbir ayak önde değildir: tek bir bacak alınıp aynalanır, simetrik bir duruş elde edilir.
 
 Yeni bir karakter eklemek için: `python3 tools/build_walk.py sprite.png cikti.png KALCA_Y BACAK_MERKEZ_X BOYUN_Y [--durus sol|sag] [--yakin PX]`.
-Kullandığımız değerler: oyuncu `55 29 32 --durus sag --yakin 3`, Deniz `48 30 26 --golgesiz --durus sol --yakin 3`, Elif `46 27 26 --golgesiz --durus sol --yakin 7`.
+Oyuncu için kullanılan değerler: `55 29 32 --durus sag --yakin 3`.
 
 ## Ekip ve GitHub akışı (3 kişi)
 
@@ -135,7 +165,7 @@ Kullandığımız değerler: oyuncu `55 29 32 --durus sag --yakin 3`, Deniz `48 
 ## 5 dakikalık sunum akışı
 
 1. **(0:00–0:40) Problem:** 22:00 UTC, üç arıza, 360 dakika, kilitli kalkış izni.
-2. **(0:40–1:30) Çözüm fikri:** yürünebilir istasyon, her onarımın kapsülde görünmesi, NOVA.
-3. **(1:30–3:45) Canlı demo:** NOVA önerisi → devre kartında 12 kW kararı (iletişim mi Noel ışıkları mı?) → yanlış robot/parça uyarısı → paralel botlar → yönelim bağımlılığı → kapsülün düzelmesi → kalkış.
-4. **(3:45–4:30) Teknik:** saf simülasyon motoru, testler, veri odaklı senaryo, erişilebilirlik.
-5. **(4:30–5:00) Final:** aile mesajları ve "Mürettebat Noel sabahı evde!" ekranı.
+2. **(0:40–1:10) Ekibi çağır:** projektörde **Oda aç** → kod ve QR. Takım arkadaşları (isterse jüri) katılır, astronotlar ortada belirir.
+3. **(1:10–3:45) Canlı demo:** NOVA önerisi → Deniz devre kartını döşer ve 12 kW kararını verir (iletişim mi Noel ışıkları mı?) → Elif aynı anda O₂ hattını döşer → yanlış robot/parça uyarısı → paralel botlar → yönelim bağımlılığı → kapsül adım adım düzelir → aile mesajları gelir → kalkış.
+4. **(3:45–4:30) Teknik:** saf simülasyon motoru ve testler, sunucusuz çok oyunculu (ev sahibi doğrular, herkese yayınlar), erişilebilirlik.
+5. **(4:30–5:00) Final:** "Mürettebat Noel sabahı evde!" ekranı.

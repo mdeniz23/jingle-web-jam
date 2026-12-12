@@ -12,6 +12,7 @@ export function createState() {
     t: 0, o2: START.o2, energy: START.energy, capsule: START.capsule,
     bots, stock, modules,
     lines: { life: true, nav: true, capsule: true, lab: true, comms: false, lights: false },
+    circuit: null, // güç kartına takılı parçalar (herkes aynı devreyi görür)
     verified: false, verifying: false, launched: false, failed: null,
     wrong: 0, log: [],
   };
