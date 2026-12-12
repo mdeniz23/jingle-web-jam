@@ -1,4 +1,4 @@
-﻿import { boltOrder, turnRing, valveStart, valveSteps, valveGoal } from './engine.js?v=22';
+﻿import { boltOrder, turnRing, valveStart, valveSteps, valveGoal } from './engine.js?v=33';
 
 export function rackPuzzle(root, key, depot, icon, submit) {
   const moves = [];

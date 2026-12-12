@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A pixel-art space station mission-control game set on Christmas Eve, playable alone or by up to four players on different computers joining with a room code. Astronauts enter from the south, walk to power, oxygen and navigation modules, solve repair puzzles and watch the damaged return capsule get repaired before the launch window closes. Snow, winter lights and family messages give it a holiday escape-room feel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=32">
+<link rel="stylesheet" href="css/style.css?v=33">
 </head>
 <body>
 <header class="top">
@@ -61,13 +61,29 @@
           <path d="M-50-59H50" stroke="#90ffe0" stroke-width="6"/>
           <path class="entry-arrows" d="M-17-44L0-32L17-44 M-17-26L0-14L17-26" fill="none" stroke="#74ffda" stroke-width="7"/>
         </g>
+        <g class="airlock" stroke-linejoin="round">
+          <path d="M580 575H200V665" fill="none" stroke="#0e1b49" stroke-width="36"/>
+          <path d="M580 575H200V665" fill="none" stroke="#253d76" stroke-width="28"/>
+          <path d="M580 575H200V665" fill="none" stroke="url(#grate)" stroke-width="25"/>
+          <path d="M562 575H200V665" fill="none" stroke="#ff9f6b" stroke-width="5" stroke-dasharray="10 9"/>
+          <g transform="translate(200 665)">
+            <path d="M-94 0V-51L-70-75H70L94-51V0" stroke="#080f34" stroke-width="7" fill="#233565"/>
+            <path d="M-52 0V-54H52V0" fill="#060d23" stroke="#0f1c48" stroke-width="5"/>
+            <use href="#gate-post"/><use href="#gate-post" transform="scale(-1 1)"/>
+            <path d="M-50-59H50" stroke="#ffb547" stroke-width="6"/>
+            <path class="lock-doors" d="M-48 0V-52H48V0M0-52V0" fill="#465b94" stroke="#0b1335" stroke-width="4"/>
+            <path class="lock-arrows entry-arrows" d="M-17-44L0-32L17-44 M-17-26L0-14L17-26" fill="none" stroke="#ffcf7a" stroke-width="7"/>
+          </g>
+        </g>
       </svg>
       <div class="gate-label">Depo ↓</div>
+      <div class="gate-label airlock" id="t-airlock"></div>
       <canvas id="vapor" width="200" height="168" aria-hidden="true"></canvas>
       <div id="patches"></div>
       <canvas id="ted-flag" width="180" height="216" role="img" aria-label="TED Üniversitesi bayrağı"
         style="position:absolute;left:1049px;top:119px;width:90px;height:108px"></canvas>
       <div id="zones"></div>
+      <div id="events"></div>
       <div id="lights" aria-hidden="true"></div>
       </div>
       <div id="depot-map" class="room">
@@ -75,7 +91,16 @@
         <div id="t-depot" class="tag">Depo</div>
         <div class="gate-label">↑ İstasyon</div>
       </div>
+      <div id="outside-map" class="room">
+        <img src="assets/outside.jpg" alt="Uzaydan istasyon: güneş panelleri, modüller, hava kilidi ve kenetli kapsül; altta Dünya" width="1160" height="665">
+        <img class="break" id="break-hull" src="assets/break_hull.png" alt="" style="left:279.4px;top:245.4px;width:193.3px;height:162.4px">
+        <img class="break" id="break-panel" src="assets/break_panel.png" alt="" style="left:30.2px;top:83.1px;width:208.4px;height:203.9px">
+        <img class="break" id="break-antenna" src="assets/break_antenna.png" alt="" style="left:683.5px;top:109.5px;width:181.2px;height:151.8px">
+        <div class="gate-label">İçeri</div>
+        <div id="outside-zones"></div>
+      </div>
       <div id="players"></div>
+      <svg id="hoses" viewBox="0 0 1160 665" width="1160" height="665" aria-hidden="true"></svg>
       <div id="puffs" aria-hidden="true"></div>
       <div id="prompt" hidden></div>
       <canvas id="snow" width="1160" height="665" aria-hidden="true"></canvas>
@@ -95,6 +120,8 @@
         <p><b>NOVA</b> <span id="nova-text"></span></p>
       </div>
     </div>
+    <div id="storm-veil" aria-hidden="true"></div>
+    <div id="alert" role="alert" hidden></div>
     <div id="pause-veil" hidden>Duraklatıldı</div>
     <div class="map-tools">
       <button id="team-chip" hidden>Son kontrol</button>
@@ -148,6 +175,11 @@
       <input id="join-code" class="code-in" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD" required>
       <div class="row"><button type="button" class="ghost-btn back">Geri</button><button class="primary" type="submit">Katıl</button></div>
     </form>
+    <div id="panel-solo" class="home-panel" hidden>
+      <h2>Tek oyuncu</h2>
+      <div id="solo-modes" class="modes-pick"></div>
+      <div class="row"><button type="button" class="ghost-btn back">Geri</button></div>
+    </div>
     <div id="panel-howto" class="home-panel wide" hidden>
       <h2>Nasıl oynanır?</h2>
       <ol>
@@ -156,6 +188,7 @@
         <li>Aşağı yürüyüp depoya gir. Simgeyle işaretli rafa yaklaş, E ile görevi aç. Parçayı Al ile çantana koy. Yanlış parçayı kendi rafına bırak.</li>
         <li>Güç devresini tamamla ve E’ye art arda bas. O₂ tüplerindeki buzu basılı tutarak erit, tüpleri doldururken vanayı yeşilde bırak.</li>
         <li>Fareyle Dünya’yı bul, A/D veya ←/→ ile gemiyi dengele. Kapsülde Java konsolunu aç. Son kontrolde herkes kendi panelini tamamlasın. Genel süre bitmeden kalkış yap.</li>
+        <li>Uzun görevde güç onarılınca sol alttaki kapıda oksijen hortumunu tak ve uzaya çık. Çatlağı, güneş panelini ve anteni onarın, sonra kapsülün üç kilidini birlikte açın. Arıza çıkarsa işarete koş, fırtınada O₂ odasına sığın. Kalkış için iki şalteri birlikte çekin.</li>
       </ol>
       <div class="row"><button type="button" class="ghost-btn back">Geri</button><button type="button" class="primary" id="howto-solo">Tek başına dene</button></div>
     </div>
@@ -176,6 +209,7 @@
       </div>
       <div class="qr" id="lobby-qr" aria-label="Katılma bağlantısının QR kodu"></div>
     </div>
+    <div id="lobby-modes" class="modes-pick" role="group" aria-label="Görev uzunluğu"></div>
     <h3>Mürettebat</h3>
     <ul id="lobby-list" class="slots"></ul>
     <div class="actions"><button id="btn-begin" class="primary">Görevi başlat</button><span class="note" id="lobby-note"></span></div>
@@ -223,6 +257,6 @@
 
 <script src="js/vendor/mqtt.min.js?v=20"></script>
 <script src="js/vendor/qrcode.js?v=20"></script>
-<script type="module" src="js/main.js?v=32"></script>
+<script type="module" src="js/main.js?v=33"></script>
 </body>
 </html>

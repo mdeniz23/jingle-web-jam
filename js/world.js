@@ -1,5 +1,5 @@
 // Harita: yürünebilir alanlar ve oyuncu hareketi. Koordinatlar station.png pikselleri (1160×665).
-import { SPAWN } from './data.js?v=20';
+import { SPAWN, HATCH, LOCK } from './data.js?v=33';
 export const MAP_W = 1160, MAP_H = 665;
 
 const R = (x, y, w, h) => ({ x, y, w, h });
@@ -19,6 +19,9 @@ export function rackAt(p) {
 }
 const NORTH = R(538, 0, 84, 120);
 const SOUTH = R(538, 594, 84, 71);
+// Hava kilidi (güç odasının altında) ve uzay: istasyonun önünde her yere süzülünür
+const LOCK_SOUTH = R(158, 594, 84, 71);
+const SPACE = R(30, 60, 1100, 560);
 const STORE_FLOOR = R(230, 114, 700, 486);
 const SHELF = R(421, 451, 316, 215);
 const BLOCKED = [
@@ -38,14 +41,33 @@ const OPEN = [
 
 export function walkable(p, room = p.room) {
   if (room === 'depot') return inR(p, NORTH) || (inR(p, STORE_FLOOR) && !inR(p, SHELF));
-  if (inR(p, SOUTH)) return true;
+  if (room === 'outside') return inR(p, SPACE);
+  if (inR(p, SOUTH) || inR(p, LOCK_SOUTH)) return true;
   if (OPEN.some((r) => inR(p, r))) return true;
   return inR(p, CORRIDOR) && !BLOCKED.some((r) => inR(p, r));
 }
 
 // --- oyuncu ---
 export function createPlayer() {
-  return { ...SPAWN, room: 'station', face: 1, moving: false, speed: 150, walkT: 0, dist: 0 };
+  return { ...SPAWN, room: 'station', face: 1, moving: false, speed: 150, walkT: 0, dist: 0, vx: 0, vy: 0 };
+}
+
+// Uzayda ağırlıksız süzülme: tuş iter, bırakınca yavaşça durur.
+const THRUST = 430, DRAG = 2.4;
+function floatPlayer(p, ix, iy, dt) {
+  const len = Math.hypot(ix, iy) || 1, slow = Math.exp(-DRAG * dt);
+  p.vx = (p.vx + ix / len * THRUST * dt) * slow;
+  p.vy = (p.vy + iy / len * THRUST * dt) * slow;
+  const ox = p.x, oy = p.y;
+  if (walkable({ x: p.x + p.vx * dt, y: p.y }, 'outside')) p.x += p.vx * dt; else p.vx *= -.3;
+  if (walkable({ x: p.x, y: p.y + p.vy * dt }, 'outside')) p.y += p.vy * dt; else p.vy *= -.3;
+  p.dist += Math.hypot(p.x - ox, p.y - oy);
+  if (ix) p.face = ix > 0 ? 1 : -1;
+  p.moving = Math.hypot(p.vx, p.vy) > 6;
+}
+// Hava kilidinden geçiş. Dışarı çıkarken oksijen hortumu takılmış olmalıdır (main.js).
+export function passLock(p, room) {
+  Object.assign(p, room === 'outside' ? HATCH : { x: LOCK.x, y: LOCK.y }, { room, vx: 0, vy: 0, moving: false });
 }
 
 export function stepPlayer(p, keys, dt) {
@@ -54,6 +76,7 @@ export function stepPlayer(p, keys, dt) {
   if (keys.right) vx += 1;
   if (keys.up) vy -= 1;
   if (keys.down) vy += 1;
+  if (p.room === 'outside') return floatPlayer(p, vx, vy, dt);
   const len = Math.hypot(vx, vy);
   p.moving = len > 0;
   if (!p.moving) return;

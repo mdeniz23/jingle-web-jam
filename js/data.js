@@ -4,7 +4,6 @@ export const SIM = {
   TOTAL_MIN: 360,          // onarım + ayrılış penceresi (22:00 → 04:00 UTC)
   START_UTC: 22 * 60,      // 24 Aralık 22:00 UTC
   TRAVEL_MIN: 120,         // dönüş yolculuğu
-  RATE: 1,                 // gerçek 1 saniye = 1 simülasyon dakikası
   FAST: 4,                 // hızlandırma çarpanı
 };
 
@@ -102,3 +101,42 @@ export const CREW = {
 };
 export const ROLE_ORDER = ['ada', 'deniz', 'elif', 'mert'];
 export const SPAWN = { x: 580, y: 372 };
+
+// ---------------- Uzun görev ----------------
+// rate: gerçek 1 saniyede geçen simülasyon dakikası
+export const MODES = {
+  long: { label: 'Uzun', note: 'Uzay yürüyüşü, ani arızalar ve güneş fırtınası', rate: 0.5 },
+  short: { label: 'Kısa', note: 'Depo, üç onarım, Java ve son kontrol', rate: 1 },
+};
+
+// Uzay yürüyüşü: güç onarılınca hava kilidi açılır. Oksijen hortumu takılır, istasyonun dış gövdesi onarılır.
+// Üç onarım aynı anda, farklı kişilerce yapılabilir.
+export const HATCH = { x: 557, y: 330 };         // istasyonun dışındaki kapak; hortumlar buradan çıkar
+export const LOCK = { x: 200, y: 625 };          // istasyonun içindeki hava kilidi
+export const SUIT = { name: 'Oksijen hortumu', hint: 'Hortumu sürükleyip kaskın ağzına tak (ya da ok tuşları).' };
+export const OUTSIDE = {
+  hull: { name: 'Gövde çatlağı', hint: 'Basılı tut, kaynağı çatlağın üstünde gezdir (ya da oklar + boşluk).',
+    zone: { x: 298, y: 262, w: 155, h: 132 }, label: { x: 375, y: 236 } },
+  panel: { name: 'Güneş paneli', hint: 'Kırık hücrelere bas: önce sök, sonra yenisini tak.',
+    zone: { x: 38, y: 90, w: 192, h: 190 }, label: { x: 134, y: 86 } },
+  antenna: { name: 'Anten', hint: 'Kaydırıcılarla sarı dalgayı mavi dalganın üstüne getir.',
+    zone: { x: 690, y: 120, w: 155, h: 140 }, label: { x: 765, y: 112 } },
+};
+// Kapsülü tutan üç kenet kolu kısa süre içinde birlikte çekilmeli.
+export const CLAMPS = [{ x: 944, y: 222 }, { x: 944, y: 440 }, { x: 1094, y: 320 }];
+// Kalkış şalterleri: farklı iki odada, birlikte çekilir.
+export const SWITCHES = [{ x: 252, y: 430, label: 'Güç' }, { x: 812, y: 474, label: 'Yönelim' }];
+// Kollar ve şalterler kaç saniye çekili kalır (oyuncu sayısına göre).
+export const HOLD = { clamps: [9, 6, 4], switches: [9, 4, 4] };
+export const COUNTDOWN = 8;
+
+export const EVENTS = {
+  fire: { name: 'Yangın', hint: 'Alevlere bas, hepsini söndür. Beklersen yayılır.', loss: { energy: 6 } },
+  leak: { name: 'Gövde deliği', hint: 'Deliğe uyan yamayı seç.', loss: { o2: 5 } },
+  fuse: { name: 'Sigorta attı', hint: 'Okları sırayla bas (ok tuşları ya da düğmeler).', loss: { capsule: 12 } },
+};
+export const EVENT_SPOTS = [{ x: 660, y: 610 }, { x: 430, y: 520 }, { x: 690, y: 400 }, { x: 380, y: 340 }, { x: 1085, y: 300 }];
+
+// Güneş fırtınasında herkes O₂ odasında olmalı.
+export const STORM = { warn: 20, hit: 4 };
+export const SHELTER = { x: 365, y: 145, w: 365, h: 95 };

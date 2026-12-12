@@ -34,10 +34,11 @@ export function createReplay(body,root) {
     let html=own ? '<div class="flight-panels">'+own.outerHTML+'</div>' : source.innerHTML;
     const input=source.querySelector('.terminal input');
     const value=input?.value || '';
-    const canvas=source.querySelector('.gyro canvas');
+    const canvas=source.querySelector('.gyro canvas, #field canvas');
     let picture='';
     if(canvas && canvas.toDataURL) {
-      scaled.getContext('2d').drawImage(canvas,0,0,400,200);
+      scaled.height=Math.round(scaled.width*canvas.height/canvas.width);
+      scaled.getContext('2d').drawImage(canvas,0,0,scaled.width,scaled.height);
       picture=scaled.toDataURL('image/webp',.68);
     }
     const press=now-keyAt<350 ? held : '';
@@ -82,7 +83,7 @@ export function createReplay(body,root) {
   }
   function touch(e) {
     if(!active || e.target.closest?.('#leave-depot,#back-to-stock,.flight-panels section:not(.own)')) return;
-    if(e.type==='pointermove' && !e.buttons && !e.target.closest?.('.gyro canvas')) return;
+    if(e.type==='pointermove' && !e.buttons && !e.target.closest?.('.gyro canvas, #field canvas')) return;
     active.touched=true;
     const now=performance.now();
     if(e.type.startsWith('pointer')) {
@@ -124,10 +125,10 @@ export function createReplay(body,root) {
       scene.querySelector('.reel-content').replaceChildren(template.content);
       fit();
     }
-    const input=scene.querySelector('input');
+    const input=scene.querySelector('.terminal input');
     if(input) input.value=next.value;
     if(next.picture) {
-      const cv=scene.querySelector('.gyro canvas');
+      const cv=scene.querySelector('.gyro canvas, #field canvas');
       cv.style.background='center / cover url("'+next.picture+'")';
     }
     cursor.hidden=!next.point;
