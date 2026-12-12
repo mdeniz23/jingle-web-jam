@@ -192,3 +192,19 @@ test('uzun görevde dış kilitler, Java ve kişisel panel kalkıştan önce tam
   assert.ok(s.launched);
   assert.equal(E.missionTasks(s).filter(t => t.done).length, 11);
 });
+
+test('sayaç iki modda son 60 saniyeyi ve sıfırı doğru gösterir', () => {
+  for (const mode of ['short','long']) {
+    const s = E.createState(mode);
+    assert.equal(E.missionClock(s).text, mode === 'long' ? '12:00' : '06:00');
+    const duration = E.remaining(s);
+    s.t = duration - 60.01 * s.rate;
+    assert.equal(E.missionClock(s).urgent, false);
+    s.t = duration - 60 * s.rate;
+    assert.deepEqual(E.missionClock(s), { seconds: 60, text: '01:00', urgent: true });
+    s.t = duration - 9.2 * s.rate;
+    assert.equal(E.missionClock(s).text, '00:10');
+    s.t = duration + .001;
+    assert.equal(E.missionClock(s).text, '00:00');
+  }
+});

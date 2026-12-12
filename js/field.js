@@ -222,7 +222,7 @@ export function wavePuzzle(el, done) {
   const target = () => ({ f: 12 + rnd(76), a: 25 + rnd(70) });
   let goal = target(), mine = { f: 50, a: 50 }, channel = 0, held = 0, frame, last = performance.now(), ended = false, timer;
   while (Math.abs(goal.f - 50) < 15) goal = target();
-  el.innerHTML = `<div class="wave"><canvas width="600" height="220" role="img" aria-label="Hedef dalga ve anten dalgası"></canvas>
+  el.innerHTML = `<div class="wave"><div class="radio"><canvas width="600" height="220" role="img" aria-label="Hedef dalga ve anten dalgası"></canvas></div>
     <progress max="${HOLD}" value="0" aria-label="Sinyal kilidi"></progress>
     <label>Frekans <input type="range" min="0" max="100" value="50" data-w="f"></label>
     <label>Güç <input type="range" min="0" max="100" value="50" data-w="a"></label>
@@ -269,9 +269,9 @@ export function firePuzzle(el, done) {
   el.innerHTML = `<div class="fire">${hp.map((_, i) => `<button data-f="${i}"></button>`).join('')}</div>`;
   const cells = [...el.querySelectorAll('button')];
   let spread, timer;
-  const flame = '<svg viewBox="0 0 40 48" aria-hidden="true"><path fill="#ff5a3c" d="M20 2C24 12 36 18 36 32A16 15 0 0 1 4 32C4 22 12 20 13 10C17 13 19 8 20 2Z"/><path fill="#ffd257" d="M20 20C23 27 28 29 28 36A8 8 0 0 1 12 36C12 30 18 28 20 20Z"/></svg>';
+
   function paint(i) {
-    cells[i].innerHTML = hp[i] ? flame : '';
+    cells[i].innerHTML = hp[i] ? '<i aria-hidden="true"></i>' : '';
     cells[i].className = hp[i] === 1 ? 'low' : hp[i] ? 'lit' : '';
     cells[i].setAttribute('aria-label', hp[i] ? 'Alev' : 'Sönük');
   }
@@ -307,7 +307,7 @@ export function patchPuzzle(el, done) {
   const poly = (i, r, cls) => `<svg viewBox="0 0 100 100" aria-hidden="true"><polygon class="${cls}" points="${PATCH_SHAPES[i]}" transform="rotate(${r} 50 50) translate(10 10) scale(.8)"/></svg>`;
   function show() {
     const options = shuffle([...PATCH_SHAPES.keys()]).slice(0, 4), right = options[rnd(4)];
-    el.innerHTML = `<div class="hull"><div class="hole">${poly(right, rnd(8) * 45, 'gap')}</div>
+    el.innerHTML = `<div class="hull"><div class="hole"><i class="breach" aria-hidden="true"></i>${poly(right, rnd(8) * 45, 'gap')}</div>
       <div class="patches">${options.map((i, n) => `<button data-p="${i}" aria-label="Yama ${n + 1}">${poly(i, 0, 'plate')}</button>`).join('')}</div>
       <p class="field-note" role="status">Delik ${round + 1}/${ROUNDS}</p></div>`;
     el.querySelectorAll('button').forEach((b) => (b.onclick = () => {
@@ -337,7 +337,7 @@ export function fusePuzzle(el, done) {
     <p class="field-note" role="status"></p></div>`;
   const row = el.querySelector('.fuse-seq'), note = el.querySelector('[role=status]');
   function paint(bad) {
-    row.innerHTML = seq.map((k, i) => `<span class="${i < at ? 'ok' : i === at ? 'now' : ''}">${DIRS[k]}</span>`).join('');
+    row.innerHTML = seq.map((k, i) => `<span data-dir="${k}" class="${i < at ? 'ok' : i === at ? 'now' : ''}">${DIRS[k]}</span>`).join('');
     row.classList.toggle('bad', !!bad);
     note.textContent = `Sigorta ${Math.min(round + 1, ROUNDS)}/${ROUNDS}`;
   }

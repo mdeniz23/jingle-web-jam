@@ -128,7 +128,7 @@ export function createReplay(body,root) {
     const input=scene.querySelector('.terminal input');
     if(input) input.value=next.value;
     if(next.picture) {
-      const cv=scene.querySelector('.gyro canvas, #field canvas');
+      const cv=scene.querySelector('canvas');
       cv.style.background='center / cover url("'+next.picture+'")';
     }
     cursor.hidden=!next.point;

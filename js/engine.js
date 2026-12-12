@@ -1,6 +1,6 @@
 // Simülasyon motoru: arayüzden bağımsız, saf durum + kurallar.
 import { SIM, START, RATES, STOCK, MODULES, POWER_LINES, POWER_CAP, LAUNCH_RULES,
-  MODES, OUTSIDE, CLAMPS, SWITCHES, HOLD, COUNTDOWN, EVENTS, EVENT_SPOTS, STORM } from './data.js?v=33';
+  MODES, OUTSIDE, CLAMPS, SWITCHES, HOLD, COUNTDOWN, EVENTS, EVENT_SPOTS, STORM } from './data.js?v=34';
 
 // Buz çözme ve dolum. Yalnızca tüplerin durumu onarım planıyla paylaşılır.
 export const bands = [[60, 84], [69, 90], [56, 74]];
@@ -152,6 +152,13 @@ export const o2Rate = (s) => (s.modules.life.status === 'fixed' ? RATES.o2Normal
 export const energyRate = (s) => (s.modules.power.status === 'fixed' ? RATES.energySolar : RATES.energyBackup);
 export const lineLoad = (lines) => POWER_LINES.reduce((a, l) => a + (lines[l.id] ? l.kw : 0), 0);
 export const remaining = (s) => SIM.TOTAL_MIN - s.t;
+// Normal-speed seconds. Fast-forward advances the same clock four times faster.
+export function missionClock(s) {
+  const seconds = Math.max(0, Math.ceil(remaining(s) / s.rate - 1e-8));
+  const digits = n => String(n).padStart(2, "0");
+  const text = digits(Math.floor(seconds / 60)) + ":" + digits(seconds % 60);
+  return { seconds, text, urgent: seconds > 0 && seconds <= 60 };
+}
 
 // ---------- zaman ilerletme ----------
 export function advance(s, minutes) {
@@ -450,7 +457,7 @@ export function launchChecks(s) {
     { label: 'Son kontrol', ok: s.verified, detail: s.verified ? 'tamam' : s.verifying ? 'sürüyor' : 'bekliyor' },
     { label: `Kapsül şarjı %${LAUNCH_RULES.minCapsule}`, ok: s.capsule >= LAUNCH_RULES.minCapsule, detail: `%${Math.floor(s.capsule)}` },
     { label: `O₂ ≥ %${LAUNCH_RULES.minO2}`, ok: s.o2 >= LAUNCH_RULES.minO2, detail: `%${s.o2.toFixed(1)}` },
-    { label: 'Süre', ok: s.t < SIM.TOTAL_MIN, detail: hm(remaining(s)) },
+    { label: 'Süre', ok: s.t < SIM.TOTAL_MIN, detail: missionClock(s).text },
   ];
 }
 export const canLaunch = (s) => !s.failed && !s.launched && launchChecks(s).every((c) => c.ok);

@@ -1,6 +1,6 @@
 # Aurora-26 · Eve Dönüş Operasyonu 🎄🚀
 
-**Sürüm v1.1 (1.1.0)**
+**Sürüm v3 (3.0.0)**
 
 Wi-Fi davet bağlantıları artık doğrudan ev sahibinin yerel sunucusuna bağlanır. Katılım hataları oda kodunun yanında gösterilir.
 
@@ -39,7 +39,7 @@ Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=25` sayıs
 2. **Lobi:** oda kodu, katılma adresi ve QR. Dört mürettebat yuvası var; katılan her oyuncunun yuvası adıyla dolar ve **✓** alır. Görevi yalnız odayı kuran başlatır.
 3. **Hikâye:** başlatınca herkeste aynı anda daktilo efektiyle kısa bir tanıtım yazısı akar; odayı kuran *Atla* diyebilir. Bitince süre işlemeye başlar.
 4. **Depo** · Aşağı yürüyerek depoya gir. Simgeli rafa yaklaşıp **E** tuşuna bas. Sol üstte sigorta için kartları eşleştir, sol altta kablo için kutuları it. Sağ üstte conta cıvatalarını çapraz sırayla sık, sağ altta valfi 17 bara ayarla. Alt ortada jiroskop halkalarını hizala. Parçayı **Al** ile çantana koy. Yanlış parçayı kendi rafında **Bırak** ile iade et. İstasyona yukarı yürüyerek dön.
-5. **Oyun** · Görev ilerlemesi ve kalan süre haritanın üstünde görünür. Görev sayacına basarak kalan işleri, oda koduna basarak davet bağlantısını açabilirsin.
+5. **Oyun** · Görev ilerlemesi ve kalan süre haritanın üstünde görünür. Sayaç kısa modda 06:00, uzun modda 12:00 ile başlar. Son dakikada kırmızıya döner ve müzik hızlanır. Ana menüdeki hoparlör veya oyundaki ses düğmesi hem müziği hem efektleri açıp kapatır. Görev sayacına basarak kalan işleri, oda koduna basarak davet bağlantısını açabilirsin.
 
 ## Çok oyunculu: diğer bilgisayarlar nasıl bağlanır?
 
@@ -215,7 +215,7 @@ Oyuncu için kullanılan değerler: `55 29 32 --durus sag --yakin 3`.
 ## Yol haritası
 
 - [ ] Alternatif plan karşılaştırması: aynı arıza için iki planın süre/enerji/parça tablosu
-- [ ] Ses: alarm, onarım tamamlandı, kalkış geri sayımı (sessiz mod düğmesiyle)
+- [x] Ses: alarm, onarım tamamlandı, kalkış geri sayımı (sessiz mod düğmesiyle)
 - [ ] Mobil için ekran üstü yön tuşları
 - [ ] Zorluk seviyeleri (`MODES`, başlangıç O₂/enerji)
 - [ ] Kalkış anında haritada kapsülün yükselme animasyonu

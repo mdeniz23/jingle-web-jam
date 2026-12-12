@@ -1,23 +1,25 @@
-import { createReplay } from './replay.js?v=33';
-import { consolePanel, teamPanel } from './capsule.js?v=33';
-import { createTree } from './tree.js?v=33';
+import { soundtrack } from './audio.js?v=34';
+import { createReplay } from './replay.js?v=34';
+import { consolePanel, teamPanel } from './capsule.js?v=34';
+import { createTree } from './tree.js?v=34';
 // Aurora-26: arayüz, oyun döngüsü, çok oyunculu oturum.
 //
 // Oturum modları
 //   solo   : tek bilgisayar. Pencere açıkken simülasyon durur.
 //   host   : görev kontrolü (sunum bilgisayarı). Simülasyonu tek başına bu çalıştırır, durumu herkese yayınlar.
 //   client : odaya katılan bilgisayar. Kendi astronotunu yürütür, kararlarını ev sahibine gönderir.
-import { drawEpilogue, paintEarth, fatherThought, epilogueDuration } from './scenes.js?v=33';
+import { drawEpilogue, paintEarth, fatherThought, epilogueDuration } from './scenes.js?v=34';
 import { SIM, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN,
-  MODES, OUTSIDE, HATCH, LOCK, SUIT, CLAMPS, SWITCHES, EVENTS, EVENT_SPOTS, SHELTER } from './data.js?v=33';
-import { FIELD } from './field.js?v=33';
-import * as E from './engine.js?v=33';
-import { rackPuzzle } from './racks.js?v=33';
-import { racks, rackAt, MAP_W, MAP_H, createPlayer, stepPlayer, passLock } from './world.js?v=33';
-import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=33';
-import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=33';
+  MODES, OUTSIDE, HATCH, LOCK, SUIT, CLAMPS, SWITCHES, EVENTS, EVENT_SPOTS, SHELTER } from './data.js?v=34';
+import { FIELD } from './field.js?v=34';
+import * as E from './engine.js?v=34';
+import { rackPuzzle } from './racks.js?v=34';
+import { racks, rackAt, MAP_W, MAP_H, createPlayer, stepPlayer, passLock } from './world.js?v=34';
+import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=34';
+import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=34';
 
 const $ = (s, r = document) => r.querySelector(s);
+const updateAudio = soundtrack($('#btn-sound'), $('#home-sound'));
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const PATCHES = {
@@ -532,41 +534,6 @@ function endStory() {
   renderAll(true);
 }
 $('#story-skip').onclick = endStory;
-
-// ================= müzik (ana ekrandaki hoparlör) =================
-// Telifsiz, kendi ürettiğimiz sakin bir kış döngüsü: alçak bir akor + rastgele çan notaları.
-const music = { ctx: null, on: false, timer: 0 };
-function bell(ctx, out, f, t, len = 1.6, vol = 0.12) {
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.type = 'triangle'; o.frequency.value = f;
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-  o.connect(g).connect(out); o.start(t); o.stop(t + len + 0.05);
-}
-function toggleMusic() {
-  music.on = !music.on;
-  $('#btn-sound').setAttribute('aria-pressed', String(music.on));
-  $('#btn-sound').setAttribute('aria-label', music.on ? 'Müziği kapat' : 'Müziği aç');
-  if (!music.on) { clearInterval(music.timer); music.ctx?.suspend(); return; }
-  try {
-    music.ctx = music.ctx || new AudioContext();
-    music.ctx.resume();
-  } catch { return; }
-  const ctx = music.ctx, out = ctx.createGain();
-  out.gain.value = 0.5; out.connect(ctx.destination);
-  const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66];
-  const chords = [[261.63, 329.63, 392], [220, 261.63, 329.63], [174.61, 220, 261.63], [196, 246.94, 293.66]];
-  let step = 0;
-  const tick = () => {
-    const t = ctx.currentTime + 0.05;
-    if (step % 8 === 0) chords[(step / 8) % 4].forEach((f) => bell(ctx, out, f, t, 3.2, 0.05));
-    if (Math.random() < 0.55) bell(ctx, out, scale[Math.floor(Math.random() * scale.length)], t);
-    step = (step + 1) % 32;
-  };
-  tick();
-  clearInterval(music.timer);
-  music.timer = setInterval(tick, 420);
-}
-$('#btn-sound').onclick = toggleMusic;
 
 function joinUrl() {
   // yerel sunucuda ev sahibi "localhost" ile açtıysa, diğerleri için ağ adresini kullan
@@ -1129,10 +1096,11 @@ function setIfChanged(id, html) {
   ui.sig[id] = html;
   $(id).innerHTML = html;
 }
-function renderProgress() {
+function renderProgress(clock) {
   const tasks = E.missionTasks(S);
   const pending = tasks.filter(t => !t.done);
   const done = tasks.length - pending.length;
+  updateAudio(S, ui, P, done, clock);
   if (!ui.ended) tree.set(S.launched ? 7 : Math.min(6, Math.ceil(done * 6 / (tasks.length - 1))));
   const count = done + '/' + tasks.length;
   for (const id of ['#hud-progress', '#panel-progress']) {
@@ -1151,11 +1119,6 @@ function renderProgress() {
     `<li class="${t.active ? 'active' : ''}">${esc(t.label)}${t.active ? '<small>Sürüyor</small>' : ''}</li>`
   ).join('') || '<li>Tamamlandı</li>');
 }
-const ICONS = {
-  fire: '<path fill="#ff5a3c" d="M16 2C19 9 27 13 27 21A11 9 0 0 1 5 21C5 14 10 13 11 7C14 9 15 6 16 2Z"/><path fill="#ffd257" d="M16 14C18 18 21 20 21 24A5 5 0 0 1 11 24C11 20 15 19 16 14Z"/>',
-  leak: '<circle cx="16" cy="16" r="11" fill="#060d23" stroke="#a6bff3" stroke-width="3"/><path d="M16 5L13 13L5 15M27 16L19 18L17 27" stroke="#5fd4ff" stroke-width="3" fill="none"/>',
-  fuse: '<path fill="#ffd257" d="M18 2L6 18H14L12 30L26 13H17Z"/>',
-};
 // Uzun görev: kapı, dış görevler, kollar, arızalar, fırtına ve geri sayım
 function renderLong() {
   const long = S.mode === 'long';
@@ -1181,10 +1144,15 @@ function renderLong() {
     });
   }
   setIfChanged('#events', S.events.map((e) => {
-    const at = EVENT_SPOTS[e.spot], pct = Math.ceil(e.left / e.total * 20) * 5;
-    return `<div class="event ${e.kind}" style="left:${at.x}px;top:${at.y}px"><svg viewBox="0 0 32 32" aria-hidden="true">${ICONS[e.kind]}</svg>
-      <div class="tag">${EVENTS[e.kind].name}<span class="pb"><i style="width:${pct}%"></i></span></div></div>`;
+    const at = EVENT_SPOTS[e.spot];
+    return `<div class="event hazard-${e.kind}" style="left:${at.x}px;top:${at.y}px"><i class="hazard-art" aria-hidden="true"></i>
+      <div class="tag">${EVENTS[e.kind].name}<span class="pb"><i></i></span></div></div>`;
   }).join(''));
+  // Keep animations running while the event timers change.
+  document.querySelectorAll('#events .pb i').forEach((bar,i) => {
+    const e = S.events[i];
+    bar.style.width = (100 * e.left / e.total) + '%';
+  });
   const storm = S.storm;
   box.classList.toggle('storm-warn', storm?.phase === 'warn');
   box.classList.toggle('storm-hit', storm?.phase === 'hit');
@@ -1228,13 +1196,16 @@ function checkStorm() {
 function renderHUD() {
   if (!S) return;
   renderLong();
-  const left = E.remaining(S);
-  const bar = $('#left');
-  const fraction = Math.max(0, Math.min(1, left / SIM.TOTAL_MIN));
-  bar.value = fraction;
-  bar.style.setProperty('--time-color', 'hsl(' + (120 * fraction + 48 * Math.max(0, fraction - .5)) + ', 90%, 58%)');
-  bar.setAttribute('aria-valuetext', E.hm(left));
-  renderProgress();
+  const clock = E.missionClock(S);
+  const fraction = Math.max(0, E.remaining(S) / SIM.TOTAL_MIN);
+  const hue = 60 * Math.min(1, Math.max(0,(fraction - .17) / .33)) + 80 * Math.max(0,2*fraction - 1);
+  const timer = $('#left'), mini = $('#dlg-clock');
+  if (timer.textContent !== clock.text) timer.textContent = clock.text;
+  timer.style.color = 'hsl(' + hue + ' 96% 68%)';
+  timer.parentElement.classList.toggle('urgent',clock.urgent && !ui.paused && !(session.mode==='solo' && ui.modal));
+  mini.hidden = !clock.urgent || session.mode==='solo' || !ui.modal;
+  if (!mini.hidden && mini.textContent !== clock.text) mini.textContent = clock.text;
+  renderProgress(clock);
   if (P?.room === 'depot') paintRacks();
   const depot = $('#t-depot');
   depot.textContent = 'Depo · ' + S.depot.found.length + '/' + Object.keys(STOCK).length;
@@ -1414,7 +1385,6 @@ function shipEffects(dt) {
 let endAnim = 0;
 function showEnd(win) {
   ui.ended = true;
-  const sc = E.score(S);
   const tasks = E.missionTasks(S);
   const done = tasks.filter(task => task.done).length;
   const watch = replay.hasClips() ? '<button id="watch-again" class="ghost-btn">Tekrarı izle</button>' : '';
@@ -1422,8 +1392,7 @@ function showEnd(win) {
   $('#end-body').classList.toggle('lost', !win);
   $('#end-body').innerHTML = win ? `
     <h2>Mürettebat Noel sabahı evde!</h2>
-    <div class="stats"><b>${E.hm(sc.timeLeft)}</b><span>Kalan süre</span></div>
-    <div class="msgs">${Object.values(players).filter(p => p.nick).map(p => `<p><b>${esc(p.nick)}:</b> ${CREW[p.role].family}</p>`).join('')}</div>
+    <div class="stats"><b>${E.missionClock(S).text}</b><span>Kalan süre</span></div>
     <div class="actions">${again}${watch}</div>` : `
     <h2>Görev başarısız</h2>
     <label class="lost-progress">Görev ilerlemesi <b>${done}/${tasks.length}</b>
