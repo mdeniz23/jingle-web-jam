@@ -25,7 +25,7 @@ npm test             # simülasyon kuralları testleri
   Diğer bilgisayarlar:    http://192.168.1.23:5173/
 ```
 
-Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=8` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
+Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=9` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
 
 `index.html`'e çift tıklamak çalışmaz (tarayıcı ES modüllerini dosyadan yüklemez); oyunu her zaman bir sunucudan açın.
 
@@ -89,7 +89,7 @@ Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama karar
 | Modül | Robot | Süre / Batarya | Parçalar | Prosedür | Kapsülde görünen |
 |---|---|---|---|---|---|
 | Güç Dağıtım | SPARK | 40 dk / 25 | Sigorta + Kablo | **Devre kartı:** parçaları 7 yuvaya takıp döndürerek bataryayı sağdaki üç çıkışa bağla (hedef süre ~2 dk). Arızalı laba enerji gitmemeli. Kalan 2 kW isteğe bağlı: iletişim (aile mesajları) ya da Noel ışıkları. Devre yanlışsa onarım başlamaz. Robot ve parçalar bu görevde hazır gelir. | Açık kapak kapanır |
-| Yaşam Destek | PATCH | 45 dk / 30 | Conta + Valf | **Boru hattı:** boruları döndürüp O₂ tankını kabine bağla | Gaz sızıntısı durur |
+| Yaşam Destek | PATCH | 45 dk / 30 | Conta + Valf | **O₂ dolumu** · Önce buzları basılı tutup erit. Hortumu bir tüpe sürükle veya tüpe dokun. Vanayı basılı tutup ibre yeşile gelince bırak. Üç tüpü de doldur. | Gaz sızıntısı durur |
 | Yönelim | SCOUT | 35 dk / 20 | Jiroskop | **Yıldız izleyici:** pitch/yaw/roll ile Polaris'e hizala (±2°). **Güce bağımlı.** | Burun ve kanat onarılır, duman biter |
 | Kapsül | SCOUT | 15 dk / 10 | — | Son doğrulama + kalkış kontrol listesi | Uyarı ışığı yeşile döner |
 
@@ -127,7 +127,7 @@ css/style.css         # tema, HUD, harita katmanları, bulmacalar
 js/data.js            # senaryo: tüm sayılar, sensörler, mürettebat
 js/engine.js          # simülasyon motoru: advance(), kurallar, doğrulama, NOVA
 js/world.js           # yürünebilir alanlar, A* yol bulma, oyuncu hareketi
-js/puzzles.js         # devre kartı, boru hattı, yıldız izleyici
+js/puzzles.js         # devre kartı, buz çözme ve O₂ dolumu, yıldız izleyici
 js/main.js            # arayüz, oyun döngüsü, oturum (solo / ev sahibi / katılımcı), final
 js/net.js             # bağlantı katmanı: yerel sunucu (WebSocket), internet (MQTT), BroadcastChannel
 js/vendor/            # mqtt.js, qrcode-generator (CDN'siz çalışsın diye repoda)
@@ -184,6 +184,6 @@ Oyuncu için kullanılan değerler: `55 29 32 --durus sag --yakin 3`.
 
 1. **(0:00–0:40) Problem:** 22:00 UTC, üç arıza, 360 dakika, kilitli kalkış izni.
 2. **(0:40–1:10) Ekibi çağır:** projektörde **Oda aç** → kod ve QR. Takım arkadaşları (isterse jüri) katılır, astronotlar ortada belirir.
-3. **(1:10–3:45) Canlı demo:** NOVA önerisi → Deniz devre kartını döşer ve 12 kW kararını verir (iletişim mi Noel ışıkları mı?) → Elif aynı anda O₂ hattını döşer → yanlış robot/parça uyarısı → paralel botlar → yönelim bağımlılığı → kapsül adım adım düzelir → aile mesajları gelir → kalkış.
+3. **(1:10–3:45) Canlı demo:** NOVA önerisi → Deniz devre kartını döşer ve 12 kW kararını verir (iletişim mi Noel ışıkları mı?) → Elif aynı anda O₂ tüplerini çözüp doldurur → yanlış robot/parça uyarısı → paralel botlar → yönelim bağımlılığı → kapsül adım adım düzelir → aile mesajları gelir → kalkış.
 4. **(3:45–4:30) Teknik:** saf simülasyon motoru ve testler, sunucusuz çok oyunculu (ev sahibi doğrular, herkese yayınlar), erişilebilirlik.
 5. **(4:30–5:00) Final:** "Mürettebat Noel sabahı evde!" ekranı.

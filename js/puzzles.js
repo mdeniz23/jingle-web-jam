@@ -1,10 +1,10 @@
-// Üç onarım prosedürü (bulmaca). Her biri bir kapsayıcıya çizilir ve onChange(valid, data) çağırır.
-import { POWER_LINES, POWER_CAP, CALIB_TARGET, CIRCUIT } from './data.js?v=8';
-import { lineLoad, checkLines } from './engine.js?v=8';
+// Güç, yaşam destek ve yönelim bulmacaları. Her biri bir kapsayıcıya çizilir ve onChange(valid, data) çağırır.
+import { POWER_LINES, POWER_CAP, CALIB_TARGET, CIRCUIT } from './data.js?v=9';
+import { lineLoad, checkLines, bands, inBand, thawed, oxygenReady, melt, seal } from './engine.js?v=9';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-// Bitler: N=1 E=2 S=4 W=8 (boru hattı ve devre kartı ortak kullanır)
+// Bitler: N=1 E=2 S=4 W=8
 const N = 1, E = 2, S = 4, W = 8;
 const BIT = { N, E, S, W };
 const DIRS = [[N, 0, -1, S], [E, 1, 0, W], [S, 0, 1, N], [W, -1, 0, E]];
@@ -133,72 +133,258 @@ export function powerPuzzle(el, ctx, onChange) {
   draw();
 }
 
-// ---------------- O₂ boru hattı ----------------
-export const COLS = 6, ROWS = 4;
-export const SOLUTION = { '0,1': W | E, '1,1': W | N, '1,0': S | E, '2,0': W | E, '3,0': W | S, '3,1': N | S, '3,2': N | E, '4,2': W | S, '4,3': N | E, '5,3': W | N, '5,2': S | E };
-const SRC = [0, 1], SINK = [5, 2];
-
-export function newPipes() {
-  const decoys = [N | S, W | E, N | E, E | S, S | W, W | N, N | E | S];
-  const tiles = [];
-  for (let r = 0; r < ROWS; r++)
-    for (let c = 0; c < COLS; c++) {
-      let m = SOLUTION[`${c},${r}`] ?? decoys[Math.floor(Math.random() * decoys.length)];
-      const turns = 1 + Math.floor(Math.random() * 3);
-      for (let i = 0; i < turns; i++) m = rot(m);
-      tiles.push(m);
-    }
-  return tiles;
+// ---------------- O₂ dolumu ----------------
+// Piksel çizimleri: gövde, seviye camı, bağlantı ağzı ve kırağı.
+function cylinder(i) {
+  return `<div class="ox-tank">
+    <div class="ox-label"><i></i> T–0${i + 1} <b></b></div>
+    <div class="ox-shell">
+      <svg viewBox="0 0 100 170" shape-rendering="crispEdges" aria-hidden="true">
+        <path fill="#030a20" d="M30 0H70V8H78V14H86V22H92V142H86V150H72V156H28V150H14V142H8V22H14V14H22V8H30Z"/>
+        <path fill="#50638c" d="M34 4H66V12H76V18H82V26H88V138H82V146H68V152H32V146H18V138H12V26H18V18H24V12H34Z"/>
+        <path fill="#b6d3ec" d="M34 4H66V12H76V18H82V26H88V34H12V26H18V18H24V12H34ZM12 128H88V136H12Z"/>
+        <path fill="#7389b0" d="M12 34H88V128H12Z"/>
+        <path fill="#dbeefd" d="M18 26H24V136H18ZM28 14H44V20H28Z"/>
+        <path fill="#364779" d="M76 30H88V128H76ZM12 34H88V38H12ZM12 120H88V126H12Z"/>
+        <rect x="26" y="28" width="48" height="104" fill="#091630"/>
+        <rect x="30" y="32" width="40" height="96" fill="#102b49"/>
+        <rect class="ox-liquid" x="30" y="32" width="40" height="96" fill="#00acd8"/>
+        <g class="ox-bubbles" fill="#b3fcff"><rect x="42" y="105" width="4" height="4"/><rect x="54" y="87" width="5" height="5"/><rect x="47" y="117" width="3" height="3"/></g>
+        <path stroke="#a7eeff" stroke-width="2" d="M30 44h9m-9 12h5m-5 12h9m-9 12h5m-5 12h9m-9 12h5m-5 12h9"/>
+        <path fill="#fff" opacity=".17" d="M60 32H66V128H60Z"/>
+        <text x="51" y="86" text-anchor="middle" fill="white" font-family="monospace" font-weight="bold" font-size="17">O₂</text>
+        <path fill="#071129" d="M36 142H64V170H36Z"/><path fill="#8a9abb" d="M40 146H60V166H40Z"/>
+        <path class="ox-port" d="M44 150H56V162H44Z"/>
+      </svg>
+      <div class="ox-ice">${['üst', 'orta', 'alt'].map((part, r) => `
+        <button type="button" data-ice="${i * 3 + r}" aria-label="Tüp ${i + 1}, ${part} buzu erit">
+          <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+            <path fill="#59bdeb" d="M0 8H6V3H30V0H72V4H96V9H100V32H90V38H79V34H65V40H32V35H10V31H0Z"/>
+            <path fill="#a4efff" d="M3 10H9V5H32V2H70V6H93V12H97V26H82V32H66V28H45V34H23V27H3Z"/>
+            <path fill="#e8fdff" d="M10 7H30L9 24H4V14ZM40 5H51L25 27H15ZM78 8H91L73 25H60Z"/>
+            <path fill="none" stroke="#509ed9" stroke-width="2" d="M58 0L49 12 60 16 44 32M54 22L68 24 71 32"/>
+          </svg>
+        </button>`).join('')}</div>
+      <button type="button" class="ox-connect" data-tank="${i}" aria-label="Hortumu ${i + 1}. tüpe bağla"></button>
+    </div>
+  </div>`;
 }
 
-export function flow(tiles) {
-  const at = (c, r) => tiles[r * COLS + c];
-  const filled = new Set();
-  if (!(at(...SRC) & W)) return { filled, done: false };
-  const q = [SRC];
-  filled.add(SRC.join());
-  while (q.length) {
-    const [c, r] = q.shift();
-    for (const [bit, dx, dy, back] of DIRS) {
-      const nc = c + dx, nr = r + dy;
-      if (!(at(c, r) & bit) || nc < 0 || nr < 0 || nc >= COLS || nr >= ROWS) continue;
-      if (!(at(nc, nr) & back) || filled.has(`${nc},${nr}`)) continue;
-      filled.add(`${nc},${nr}`);
-      q.push([nc, nr]);
+export function oxygenPuzzle(el, tanks, onChange) {
+  el.innerHTML = `<section class="ox" aria-label="Oksijen dolum istasyonu">
+    <div class="ox-head"><strong></strong><span></span></div>
+    <div class="ox-rack">
+      ${tanks.map((_, i) => cylinder(i)).join('')}
+      <svg class="ox-hose" aria-hidden="true"><path/><path/><path/></svg>
+      <button class="ox-plug" type="button" aria-label="Dolum hortumu" title="Bir tüpe sürükle">⬆</button>
+    </div>
+    <div class="ox-panel">
+      <div class="ox-gauge"><div class="ox-band"></div><i></i></div>
+      <div class="ox-readout"><span></span><b></b></div>
+      <button class="ox-valve" type="button">Vanayı basılı tut</button>
+    </div>
+    <p class="ox-tip" role="status"></p>
+  </section>`;
+  const $ = s => el.querySelector(s);
+  const root = $('.ox'), rack = $('.ox-rack'), valve = $('.ox-valve'), plug = $('.ox-plug');
+  const blocks = [...el.querySelectorAll('[data-ice]')];
+  const shells = [...el.querySelectorAll('.ox-tank')];
+  const tip = $('.ox-tip');
+  const events = new AbortController();
+  const listen = (target, name, fn) => target.addEventListener(name, fn, { signal: events.signal });
+  let selected = -1, pressure = 0, heat = 0, action = null, frame, last;
+  let complete = oxygenReady(tanks);
+  const frozen = () => !tanks.every(thawed);
+  const label = i => 'T–0' + (i + 1);
+  const tell = msg => { if (tip.textContent !== msg) tip.textContent = msg; };
+
+  function hose(x, y) {
+    const r = rack.getBoundingClientRect();
+    const sx = r.width / 2, sy = r.height + 4;
+    if (x == null && selected >= 0) {
+      const b = shells[selected].querySelector('.ox-shell').getBoundingClientRect();
+      x = b.left + b.width / 2 - r.left;
+      y = b.bottom - r.top - 7;
     }
+    x ??= sx; y ??= sy - 30;
+    const d = `M${sx} ${sy} C${sx} ${sy - 25} ${x} ${Math.min(sy, y + 72)} ${x} ${y}`;
+    for (const path of el.querySelectorAll('.ox-hose path')) path.setAttribute('d', d);
+    plug.style.left = x + 'px';
+    plug.style.top = y + 'px';
   }
-  const done = filled.has(SINK.join()) && !!(at(...SINK) & E);
-  return { filled, done };
-}
 
-function pipeSvg(m, wet) {
-  const col = wet ? '#5fd4ff' : '#8a93b8';
-  const arm = { [N]: 'M30 30V0', [E]: 'M30 30H60', [S]: 'M30 30V60', [W]: 'M30 30H0' };
-  const d = [N, E, S, W].filter((b) => m & b).map((b) => arm[b]).join(' ');
-  return `<svg viewBox="0 0 60 60" aria-hidden="true"><path d="${d}" stroke="#1a2147" stroke-width="18" stroke-linecap="square" fill="none"/><path d="${d}" stroke="${col}" stroke-width="10" stroke-linecap="square" fill="none"/><circle cx="30" cy="30" r="7" fill="${col}"/></svg>`;
-}
+  function gauge() {
+    const cold = frozen();
+    const p = Math.round(cold ? heat : pressure);
+    const [low, high] = bands[selected] || [0, 0];
+    $('.ox-band').style.cssText = `left:${low}%;width:${high-low}%`;
+    $('.ox-gauge i').style.left = p + '%';
+    $('.ox-readout b').textContent = '%' + p;
+    $('.ox-readout span').textContent = cold ? 'Isıtıcı sıcaklığı' :
+      selected < 0 ? 'Vana kapalı' : `${label(selected)} · Hedef %${low}–${high}`;
+    root.classList.toggle('in-band', selected >= 0 && inBand(p, selected));
+    if (selected >= 0) shells[selected].style.setProperty('--level', Math.min(1, p / high));
+  }
 
-export function pipePuzzle(el, ctx, onChange) {
-  const tiles = ctx.tiles;
-  const draw = (focusIdx) => {
-    const { filled, done } = flow(tiles);
-    el.innerHTML = `
-      <div class="pipes" style="--cols:${COLS}">
-        <div class="pend src" style="grid-row:${SRC[1] + 1}">O₂</div>
-        ${tiles.map((m, i) => {
-          const c = i % COLS, r = Math.floor(i / COLS);
-          const wet = filled.has(`${c},${r}`);
-          return `<button class="tile ${wet ? 'wet' : ''}" data-i="${i}" style="grid-column:${c + 2};grid-row:${r + 1}" aria-label="Boru ${c + 1}-${r + 1}${wet ? ', akış var' : ''}">${pipeSvg(m, wet)}</button>`;
-        }).join('')}
-        <div class="pend sink ${done ? 'wet' : ''}" style="grid-row:${SINK[1] + 1};grid-column:${COLS + 2}">Kabin</div>
-      </div>
-      <p class="pz-status ${done ? 'good' : ''}" aria-live="polite">${done ? 'Hat tamam!' : ''}</p>`;
-    el.querySelectorAll('.tile').forEach((b) =>
-      b.addEventListener('click', () => { const i = +b.dataset.i; tiles[i] = rot(tiles[i]); draw(i); }));
-    if (focusIdx !== undefined) el.querySelector(`.tile[data-i="${focusIdx}"]`)?.focus();
-    onChange(done, {});
-  };
-  draw();
+  function paint() {
+    const cold = frozen();
+    complete = oxygenReady(tanks);
+    root.classList.toggle('frozen', cold);
+    root.classList.toggle('ready', complete);
+    $('.ox-head strong').textContent = cold ? '01 / Buz çözme' : complete ? 'O₂ hazır' : '02 / Tüp dolumu';
+    const count = tanks.filter(t => cold ? thawed(t) : t.pressure).length;
+    $('.ox-head span').textContent = count + ' / 3 tüp';
+    shells.forEach((s, i) => {
+      const t = tanks[i];
+      s.classList.toggle('connected', selected === i);
+      s.classList.toggle('sealed', !!t.pressure);
+      s.style.setProperty('--level', t.pressure ? 1 : 0);
+      s.querySelector('b').textContent = t.pressure ? '✓' : cold ? t.ice.filter(x => !x).length + '/3' : '–';
+      s.querySelector('.ox-connect').hidden = cold || !!t.pressure;
+      s.querySelector('.ox-connect').setAttribute('aria-pressed', selected === i);
+      t.ice.forEach((v, j) => {
+        const b = blocks[i * 3 + j];
+        b.disabled = !v;
+        b.style.opacity = v ? 0.25 + 0.75 * v : 0;
+      });
+    });
+    valve.disabled = selected < 0;
+    if (!cold && !complete) hose();
+    gauge();
+    tell(cold ? 'Buzları basılı tutarak erit. Isıtıcıyı bir parçadan diğerine kaydır.' :
+      complete ? 'Üç tüp de doldu. Onarım planını başlatabilirsin.' :
+      selected < 0 ? 'Hortumu boş bir tüpe sürükle veya tüpe dokun.' :
+      'Vanayı basılı tut. İbre yeşil aralığa girince bırak.');
+  }
+
+  function connect(i) {
+    if (action || frozen() || !tanks[i] || tanks[i].pressure) return;
+    selected = i;
+    paint();
+  }
+
+  function stop(commit = false) {
+    if (!action) return;
+    const { kind } = action;
+    action = null;
+    cancelAnimationFrame(frame);
+    root.classList.remove('pumping', 'dragging');
+    $('.heating')?.classList.remove('heating');
+    const value = Math.round(pressure);
+    const ok = kind === 'fill' && commit && seal(tanks, selected, value);
+    pressure = heat = 0;
+    if (ok) selected = -1;
+    paint();
+    if (kind === 'fill' && commit && !ok) {
+      tell(value < bands[selected][0] ? 'Basınç düşük. Vanayı biraz daha uzun tut.' : 'Fazla basınç tahliye edildi. Bu tüpü tekrar doldur.');
+    }
+    if (ok && complete) onChange(true, { tanks });
+  }
+
+  function tick(now) {
+    const dt = Math.min(0.08, (now - last) / 1000);
+    last = now;
+    if (action.kind === 'heat') {
+      const n = action.n;
+      if (n >= 0) {
+        const i = Math.floor(n / 3), j = n % 3;
+        const ice = tanks[i].ice;
+        heat = Math.min(100, heat + dt * 95);
+        if (ice[j]) {
+          melt(tanks, i, j, dt);
+          blocks[n].style.opacity = 0.25 + 0.75 * ice[j];
+          if (!ice[j]) {
+            // Tuşla oynarken bir sonraki buz parçasına geç.
+            const keyboard = action.id === 'key';
+            if (!frozen() || keyboard) {
+              stop();
+              if (keyboard) (blocks.find(b => !b.disabled) || $('.ox-connect'))?.focus();
+              return;
+            }
+            paint();
+            tell('Parça çözüldü. Isıtıcıyı kaydır veya bırak.');
+          }
+        }
+        if (heat >= 100) {
+          stop();
+          tell('Isıtıcı fazla ısındı ve kapandı. Diğer buz parçasına geç.');
+          return;
+        }
+      }
+    } else {
+      pressure += dt * 37;
+      if (Math.round(pressure) > bands[selected][1]) return stop(true);
+      if (inBand(Math.round(pressure), selected)) tell('Şimdi bırak!');
+    }
+    gauge();
+    frame = requestAnimationFrame(tick);
+  }
+
+  function start(target, id) {
+    if (action || complete || !target) return;
+    if (target === valve && selected >= 0) {
+      action = { kind: 'fill', id };
+      root.classList.add('pumping');
+    } else if (target === plug && !frozen()) {
+      action = { kind: 'drag', id };
+      root.classList.add('dragging');
+      return;
+    } else if (target.hasAttribute('data-ice') && !target.disabled) {
+      action = { kind: 'heat', id, n: Number(target.dataset.ice) };
+      target.classList.add('heating');
+    } else return;
+    last = performance.now();
+    frame = requestAnimationFrame(tick);
+  }
+  function hit(e, items) {
+    return items.findIndex(b => {
+      const r = b.getBoundingClientRect();
+      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    });
+  }
+  shells.forEach((s, i) => listen(s.querySelector('.ox-connect'), 'click', () => connect(i)));
+  listen(root, 'pointerdown', e => {
+    if (e.button !== 0 || action) return;
+    start(e.target.closest('button'), e.pointerId);
+    if (action) root.setPointerCapture(e.pointerId);
+  });
+  listen(root, 'pointermove', e => {
+    if (action?.id !== e.pointerId) return;
+    if (action.kind === 'drag') {
+      const r = rack.getBoundingClientRect();
+      hose(Math.max(0, Math.min(r.width, e.clientX - r.left)), Math.max(0, Math.min(r.height, e.clientY - r.top)));
+    } else if (action.kind === 'heat') {
+      const next = hit(e, blocks);
+      if (next === action.n) return;
+      blocks[action.n]?.classList.remove('heating');
+      action.n = next;
+      heat = 0;
+      if (next >= 0 && !blocks[next].disabled) blocks[next].classList.add('heating');
+    }
+  });
+  listen(root, 'pointerup', e => {
+    if (action?.id !== e.pointerId) return;
+    const drag = action.kind === 'drag';
+    stop(true);
+    if (drag) connect(hit(e, shells));
+  });
+  for (const name of ['lostpointercapture', 'pointercancel']) {
+    listen(root, name, e => { if (action?.id === e.pointerId) stop(); });
+  }
+  listen(root, 'keydown', e => {
+    if (![' ', 'Enter'].includes(e.key) || !e.target.matches('[data-ice], .ox-valve')) return;
+    e.preventDefault();
+    if (!e.repeat) start(e.target, 'key');
+  });
+  listen(root, 'keyup', e => {
+    if (action?.id === 'key' && [' ', 'Enter'].includes(e.key)) stop(true);
+  });
+  listen(root, 'focusout', () => { if (action?.id === 'key') stop(); });
+  listen(window, 'blur', () => stop());
+  listen(window, 'resize', () => { if (!frozen() && !complete) hose(); });
+  paint();
+  onChange(complete, { tanks });
+  return () => { cancelAnimationFrame(frame); events.abort(); };
 }
 
 // ---------------- Yıldız izleyici kalibrasyonu ----------------

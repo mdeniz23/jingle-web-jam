@@ -242,14 +242,65 @@ button.sock:hover { border-color: var(--gold); }
   .term b { font-size: 10px; } .term.src b { font-size: 8.5px; } .term span { display: none; }
   .term.up, .term.down { height: auto; min-height: 24px; justify-self: center; min-width: max-content; padding: 4px 6px; }
 }
-.pipes { display: grid; grid-template-columns: 52px repeat(var(--cols), minmax(0, 56px)) 60px; gap: 3px; justify-content: start; }
-.tile { aspect-ratio: 1; padding: 0; background: #0b1240; border: 1px solid var(--line); border-radius: 6px; }
-.tile svg { display: block; width: 100%; height: 100%; transition: transform .15s; }
-.tile:hover { border-color: var(--cyan); }
-.tile.wet { background: #0d2350; }
-.pend { grid-column: 1; align-self: center; text-align: center; font: 700 12px var(--px); background: #1d3a6e; border: 1px solid var(--cyan); border-radius: 8px; padding: 10px 2px; }
-.pend.sink { background: #2a2a55; border-color: var(--mut); }
-.pend.sink.wet { background: #12513a; border-color: var(--green); }
+/* Yaşam destek istasyonu */
+.ox-layout .botpick { grid-template-columns: 1fr; }
+.ox-layout .botpick button { min-height: 48px; }
+.ox-layout .botpick b { float: left; width: 74px; line-height: 36px; }
+.ox { background: #080f28; border: 3px solid #53689b; border-radius: 12px; box-shadow: inset 0 0 0 3px #1a2a54, 0 4px #050921; padding: 10px; user-select: none; -webkit-user-select: none; }
+.ox-head, .ox-label, .ox-readout { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.ox-head { color: var(--cyan); font: 700 18px var(--px); margin: 0 4px 8px; }
+.ox-head span { font: 700 13px monospace; color: var(--ink); }
+.ox-rack { position: relative; display: grid; grid-template-columns: repeat(3,1fr); gap: 4px; padding: 7px 4px 48px; background: linear-gradient(#243e6433 1px,transparent 1px) 0 0 / 16px 16px, linear-gradient(90deg,#243e6433 1px,transparent 1px) 0 0 / 16px 16px, #0e1c39; border: 1px solid #324775; border-radius: 6px; }
+.ox.frozen .ox-rack, .ox.ready .ox-rack { padding-bottom: 8px; }
+.ox-label { justify-content: center; font: bold 13px monospace; color: #d6e4ff; margin: 2px 0 5px; }
+.ox-label b { color: var(--cyan); }
+.ox-label i { width: 8px; height: 8px; background: #7c95bf; box-shadow: 0 0 0 2px #050a1f; }
+.ox-shell { position: relative; width: min(100%, 106px); margin: auto; }
+.ox-shell svg { display: block; width: 100%; pointer-events: none; }
+.ox-port { fill: #223658; }
+.connected .ox-port, .connected .ox-label i { fill: var(--gold); background: var(--gold); }
+.connected .ox-shell { filter: drop-shadow(0 0 5px #ffc34c77); }
+.ox-liquid { transform-box: fill-box; transform-origin: bottom; transform: scaleY(var(--level)); }
+.sealed .ox-liquid, .sealed .ox-port, .sealed .ox-label i { fill: #119974; background: var(--green); }
+.sealed .ox-label b, .ox.ready .ox-head, .ox.ready .ox-tip, .ox.in-band .ox-readout { color: var(--green); }
+.ox-bubbles { opacity: 0; }
+.pumping .connected .ox-bubbles { animation: ox-rise .8s linear infinite; }
+@keyframes ox-rise { 0% { transform: translateY(8px); opacity: 0; } 40% { opacity: .9; } 100% { transform: translateY(-48px); opacity: 0; } }
+.ox button { padding: 0; border: none; touch-action: none; -webkit-touch-callout: none; }
+.ox-ice, .ox-connect { position: absolute; inset: 0; width: 100%; height: 100%; background: none; }
+.ox-ice { display: grid; grid-template-rows: repeat(3,1fr); }
+.ox-ice button { background: none; position: relative; }
+.ox-ice button:nth-child(2) svg { transform: scaleX(-1); }
+.ox-ice svg { height: 100%; position: absolute; inset: 0; }
+.ox-ice button:hover svg, .ox-ice button:focus-visible svg { filter: brightness(1.2); }
+.ox-ice .heating::after { content: ''; position: absolute; inset: 30% 15%; background: #fff7b4; border: 3px solid #ffac41; box-shadow: 0 0 14px 7px #ff7600; border-radius: 6px; }
+.ox-connect:hover { border: 2px dashed var(--cyan); border-radius: 22px; }
+.ox-hose { width: 100%; height: 100%; position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.ox-hose path { fill: none; stroke: #03091d; stroke-width: 16; }
+.ox-hose path:nth-child(2) { stroke: #446695; stroke-width: 11; }
+.ox-hose path:nth-child(3) { stroke: #86c8ee; stroke-width: 5; stroke-dasharray: 6 5; }
+.pumping .ox-hose path:last-child { animation: ox-flow .4s linear infinite; stroke: #c1ffff; }
+@keyframes ox-flow { to { stroke-dashoffset: -22; } }
+.ox .ox-plug { position: absolute; transform: translate(-50%,-50%); width: 42px; height: 40px; cursor: grab; color: #31260d; font: 700 20px monospace; background: linear-gradient(#ccd9ef 18%, #775233 18% 28%, #ffd257 28% 85%, #b77824 85%); box-shadow: 0 0 0 3px #05091c; border-radius: 6px; }
+.dragging .ox-plug { cursor: grabbing; }
+.ox-panel { padding: 18px 6px 0; }
+.ox-gauge { position: relative; height: 16px; margin: 0 4px; background: repeating-linear-gradient(90deg,#03092366 0 2px,transparent 2px 5%), linear-gradient(90deg, #478bbf 40%, #b5674f 70%, #f84d69); border-radius: 2px; }
+.ox-band { position: absolute; height: 100%; background: #42e9a5; box-shadow: 0 0 10px #36ff9b55; border-inline: 2px solid white; }
+.ox-gauge i { position: absolute; width: 5px; height: 26px; top: -5px; transform: translateX(-50%); background: white; box-shadow: 0 0 0 2px #071230; }
+.ox-readout { font: 700 13px monospace; color: var(--mut); margin: 9px 0; }
+.ox .ox-valve { background: #ffc34c; box-shadow: 0 4px #995619; width: 100%; border-radius: 7px; color: #221931; font: 700 18px var(--px); min-height: 46px; }
+.ox-valve:disabled { background: #27375d; color: #a3b0d3; box-shadow: 0 4px #122041; }
+.pumping .ox-valve { transform: translateY(3px); box-shadow: 0 1px #995619; }
+.in-band .ox-valve { background: var(--green); box-shadow: 0 1px #20836c; }
+.ox-tip { font-size: 13px; color: #d7e7ff; text-align: center; margin: 12px 4px 0; min-height: 3em; }
+.ox:is(.frozen,.ready) :is(.ox-hose,.ox-plug,.ox-valve), .ox.ready .ox-panel { display: none; }
+.overlay:has(.ox-layout) { grid-template-columns: minmax(0,1fr); }
+@media (max-width: 420px) {
+  .ox-label { font-size: 11px; }
+  .ox-layout .botpick button { font-size: 11px; }
+  .ox-head { font-size: 15px; }
+  .ox-ice { inset: -4px 0; height: calc(100% + 8px); }
+}
 .calib { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; align-items: center; }
 .calib .sky { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
 .sliders label { display: grid; grid-template-columns: 1fr auto; font-size: 13px; margin-bottom: 8px; }

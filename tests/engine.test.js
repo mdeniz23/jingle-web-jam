@@ -2,9 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/engine.js';
-import { SOLUTION, COLS, ROWS, flow, newCircuit, powerFlow, piecesLeft } from '../js/puzzles.js';
+import { newCircuit, powerFlow, piecesLeft } from '../js/puzzles.js';
 import { CIRCUIT } from '../js/data.js';
 
+const filledTanks = [72, 80, 65].map(pressure => ({ ice: [0, 0, 0], pressure }));
 const goodPower = { bot: 'SPARK', parts: { sigorta: true, kablo: true }, puzzleOk: true,
   lines: { life: true, nav: true, capsule: true, lab: false, comms: true, lights: false } };
 
@@ -39,7 +40,7 @@ test('doğru plan süre sonunda modülü onarır, parça ve batarya düşer', ()
 
 test('eksik parça ile onarım başarısız olur, parçalar harcanır', () => {
   const s = E.createState();
-  E.startRepair(s, 'life', { bot: 'PATCH', parts: { valf: true }, puzzleOk: true });
+  E.startRepair(s, 'life', { bot: 'PATCH', parts: { valf: true }, tanks: filledTanks });
   E.advance(s, 45);
   assert.equal(s.modules.life.status, 'broken');
   assert.equal(s.stock.valf, 1);
@@ -48,13 +49,13 @@ test('eksik parça ile onarım başarısız olur, parçalar harcanır', () => {
 
 test('tek conta başarısız onarımda harcanınca geri kazanılır, görev kilitlenmez', () => {
   const s = E.createState();
-  E.startRepair(s, 'life', { bot: 'PATCH', parts: { conta: true }, puzzleOk: true });
+  E.startRepair(s, 'life', { bot: 'PATCH', parts: { conta: true }, tanks: filledTanks });
   assert.equal(s.stock.conta, 0);
   E.advance(s, 45);
   assert.equal(s.modules.life.status, 'broken');
   assert.equal(s.wrong, 1);
   assert.equal(s.stock.conta, 1);
-  assert.ok(E.startRepair(s, 'life', { bot: 'PATCH', parts: { conta: true, valf: true }, puzzleOk: true }).ok);
+  assert.ok(E.startRepair(s, 'life', { bot: 'PATCH', parts: { conta: true, valf: true }, tanks: filledTanks }).ok);
   E.advance(s, 45);
   assert.equal(s.modules.life.status, 'fixed');
   assert.equal(s.stock.conta, 0, 'doğru kullanılan parça geri gelmez');
@@ -79,7 +80,7 @@ test('yaşam destek onarılmazsa O₂ pencere bitmeden tükenir', () => {
 test('tam görev: tüm koşullar sağlanınca kalkış olur', () => {
   const s = E.createState();
   E.startRepair(s, 'power', goodPower);
-  E.startRepair(s, 'life', { bot: 'PATCH', parts: { conta: true, valf: true }, puzzleOk: true });
+  E.startRepair(s, 'life', { bot: 'PATCH', parts: { conta: true, valf: true }, tanks: filledTanks });
   E.advance(s, 45);
   E.startRepair(s, 'nav', { bot: 'SCOUT', parts: { jiroskop: true }, puzzleOk: true });
   E.advance(s, 35);
@@ -137,10 +138,4 @@ test('kapsüle kısa yol laboratuvarı da besler: kısa devre', () => {
   const lines = build({ ...BASE, '2,1': ['X', 0], '2,2': ['L', 0], '4,2': ['I', 0] });
   assert.ok(lines.capsule && lines.lab);
   assert.match(E.checkLines(lines).join(' '), /Kısa devre/);
-});
-
-test('boru bulmacasının çözümü kaynağı kabine bağlar', () => {
-  const tiles = [];
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) tiles.push(SOLUTION[`${c},${r}`] ?? 0);
-  assert.equal(flow(tiles).done, true);
 });

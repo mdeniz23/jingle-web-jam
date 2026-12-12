@@ -1,5 +1,27 @@
 // Simülasyon motoru: arayüzden bağımsız, saf durum + kurallar.
-import { SIM, START, RATES, BOTS, STOCK, MODULES, POWER_LINES, POWER_CAP, RECHARGE, SCAN, ROCKET, LAUNCH_RULES } from './data.js?v=8';
+import { SIM, START, RATES, BOTS, STOCK, MODULES, POWER_LINES, POWER_CAP, RECHARGE, SCAN, ROCKET, LAUNCH_RULES } from './data.js?v=9';
+
+// Buz çözme ve dolum. Yalnızca tüplerin durumu onarım planıyla paylaşılır.
+export const bands = [[60, 84], [69, 90], [56, 74]];
+export const newTanks = () => bands.map(() => ({ ice: [1, 1, 1], pressure: 0 }));
+export const inBand = (p, i) => Number.isFinite(p) && p >= bands[i][0] && p <= bands[i][1];
+export const thawed = t => Array.isArray(t?.ice) && t.ice.length === 3 &&
+  t.ice[0] === 0 && t.ice[1] === 0 && t.ice[2] === 0;
+export function oxygenReady(tanks) {
+  return Array.isArray(tanks) && tanks.length === bands.length &&
+    bands.every((_, i) => thawed(tanks[i]) && inBand(tanks[i].pressure, i));
+}
+
+export function melt(tanks, i, row, seconds) {
+  const ice = tanks[i].ice;
+  ice[row] = Math.max(0, ice[row] - seconds / 0.48);
+}
+
+export function seal(tanks, i, pressure) {
+  if (!tanks.every(thawed) || tanks[i].pressure || !inBand(pressure, i)) return false;
+  tanks[i].pressure = pressure;
+  return true;
+}
 
 export function createState() {
   const bots = {};
@@ -150,7 +172,9 @@ export function checkRepair(s, modKey, plan) {
   if (!chosen.length) errors.push('Parça seçin.');
   for (const p of chosen) if (s.stock[p] < 1) errors.push(`Stokta ${STOCK[p].label} kalmadı.`);
   if (modKey === 'power') errors.push(...checkLines(plan.lines));
-  else if (!plan.puzzleOk) errors.push(PUZZLE_MSG[mod.puzzle]);
+  else if (modKey === 'life') {
+    if (!oxygenReady(plan.tanks)) errors.push('Üç tüpün buzunu çözün ve tüpleri hedef basınçta doldurun.');
+  } else if (!plan.puzzleOk) errors.push(PUZZLE_MSG[mod.puzzle]);
   for (const p of chosen)
     if (!mod.needs[p]) warnings.push(`${STOCK[p].label} bu arıza için gerekmeyebilir; boşa harcanabilir.`);
   const mins = mod.minutes;
@@ -159,7 +183,6 @@ export function checkRepair(s, modKey, plan) {
 }
 
 const PUZZLE_MSG = {
-  pipes: 'O₂ hattını kabine bağlayın.',
   calib: 'Yıldızı merkeze hizalayın.',
 };
 

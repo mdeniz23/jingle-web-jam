@@ -57,7 +57,7 @@ export const MODULES = {
     name: 'Yaşam Destek (O₂)', short: 'Yaşam destek', skill: 'mech',
     minutes: 45, battery: 30, needs: { conta: 1, valf: 1 }, deps: [],
     zone: { x: 545, y: 140, w: 190, h: 95 }, label: { x: 640, y: 135 },
-    puzzle: 'pipes', crew: 'elif', fix: ['fix_leak'],
+    puzzle: 'oxygen', crew: 'elif', fix: ['fix_leak'],
     sensors: [
       ['Kabin O₂ basıncı', '19,1 kPa ↓', 'crit'],
       ['O₂ contası', 'sızdırıyor', 'crit'],

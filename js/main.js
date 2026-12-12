@@ -4,11 +4,11 @@
 //   solo   : tek bilgisayar. Pencere açıkken simülasyon durur.
 //   host   : görev kontrolü (sunum bilgisayarı). Simülasyonu tek başına bu çalıştırır, durumu herkese yayınlar.
 //   client : odaya katılan bilgisayar. Kendi astronotunu yürütür, kararlarını ev sahibine gönderir.
-import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN, SPAWN_OFFSETS, SCAN, RECHARGE } from './data.js?v=8';
-import * as E from './engine.js?v=8';
-import { MAP_W, MAP_H, findPath, createPlayer, stepPlayer } from './world.js?v=8';
-import { powerPuzzle, pipePuzzle, calibPuzzle, newPipes, newCircuit, copyCells, powerFlow } from './puzzles.js?v=8';
-import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=8';
+import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN, SPAWN_OFFSETS, SCAN, RECHARGE } from './data.js?v=9';
+import * as E from './engine.js?v=9';
+import { MAP_W, MAP_H, findPath, createPlayer, stepPlayer } from './world.js?v=9';
+import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=9';
+import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=9';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -29,7 +29,7 @@ function freshUi(prev) {
     started: prev?.started ?? false, paused: false, fast: false, modal: null, ff: 0, ffDone: null, ended: false,
     drawer: prev?.drawer ?? false, pendingOpen: null, sig: {}, family: new Set(), fails: {},
     plans: Object.fromEntries(Object.keys(MODULES).map((k) => [k, { bot: null, parts: {}, puzzleOk: false, lines: null }])),
-    cache: { power: { circuit: newCircuit(), loaded: null }, life: { tiles: newPipes() }, nav: { calib: { pitch: 0, yaw: 0, roll: 0 } } },
+    cache: { power: { circuit: newCircuit(), loaded: null }, life: E.newTanks(), nav: { calib: { pitch: 0, yaw: 0, roll: 0 } } },
   };
 }
 function newGame() {
@@ -454,6 +454,7 @@ function openTarget(t) {
 
 // ================= pencereler =================
 const body = $('#dlg-body');
+let disposePuzzle;
 function openModal(type, key) {
   ui.modal = { type, key };
   if (key === 'power') ui.cache.power.loaded = null;
@@ -464,10 +465,14 @@ function openModal(type, key) {
   $('#dlg-close').focus();
 }
 function closeModal() {
+  disposePuzzle?.();
+  disposePuzzle = null;
   if (ui) ui.modal = null;
   $('#modal').hidden = true;
 }
 function renderModal() {
+  disposePuzzle?.();
+  disposePuzzle = null;
   if (!ui.modal) return;
   if (ui.modal.type === 'mod') renderModule(ui.modal.key);
   else renderRocket();
@@ -502,7 +507,7 @@ function renderModule(k) {
   } else if (m.auto) {
     planHtml = '<div><div id="pz"></div><div id="sum"></div></div>';
   } else {
-    planHtml = `<div>
+    const selection = `<div>
       <h3>Robot</h3>
       <div class="botpick">${Object.entries(BOTS).map(([bk, b]) => {
         const bs = S.bots[bk];
@@ -513,13 +518,18 @@ function renderModule(k) {
       <div class="parts">${Object.entries(STOCK).map(([pk, p]) => `
         <label class="${S.stock[pk] ? '' : 'zero'}"><input type="checkbox" data-part="${pk}" ${plan.parts[pk] ? 'checked' : ''} ${S.stock[pk] ? '' : 'disabled'}>
         ${p.label} <small>(${S.stock[pk]})</small></label>`).join('')}</div>
+    </div>`;
+    const procedure = `<div>
       <div id="pz"></div>
       <div class="summary" id="sum"></div>
     </div>`;
+    planHtml = k === 'life'
+      ? `<div class="cols ox-layout"><div>${diag}${selection}</div>${procedure}</div>`
+      : `<div class="cols">${diag}<div>${selection}${procedure}</div></div>`;
   }
   body.innerHTML = head + (m.auto || st.status !== 'broken'
     ? `<div class="solo-task">${planHtml}</div>`
-    : `<div class="cols">${diag}${planHtml}</div>`);
+    : planHtml);
 
   $('#do-scan')?.addEventListener('click', () => {
     $('#do-scan').disabled = true; $('#do-scan').textContent = 'Taranıyor…';
@@ -535,7 +545,7 @@ function renderModule(k) {
       if (st.status === 'fixed' && S.circuit && pw.loaded !== sig) { pw.circuit.cells = copyCells(S.circuit); pw.loaded = sig; }
       powerPuzzle(pz, { circuit: pw.circuit }, onChange);
     }
-    if (m.puzzle === 'pipes') pipePuzzle(pz, { tiles: ui.cache.life.tiles }, onChange);
+    if (m.puzzle === 'oxygen') disposePuzzle = oxygenPuzzle(pz, ui.cache.life, onChange);
     if (m.puzzle === 'calib') calibPuzzle(pz, { calib: ui.cache.nav.calib }, onChange);
   }
   body.querySelectorAll('[data-bot]').forEach((b) => b.addEventListener('click', () => {
@@ -554,6 +564,7 @@ function updateSummary(k) {
   if (!el) return;
   const m = MODULES[k], plan = ui.plans[k];
   const full = { ...plan, lines: plan.lines || S.lines };
+  if (k === 'life') full.tanks = ui.cache.life;
   if (k === 'power') full.cells = copyCells(ui.cache.power.circuit.cells);
   const chk = E.checkRepair(S, k, full);
   const start = () => {
