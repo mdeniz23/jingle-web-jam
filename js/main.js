@@ -1,3 +1,4 @@
+import { syncPets, follow } from './pets.js?v=38';
 import { playLanding, loadLanding, newLander } from './landing.js?v=36';
 import { soundtrack } from './audio.js?v=36';
 import { createReplay } from './replay.js?v=34';
@@ -154,6 +155,7 @@ function addPlayer(id, role, isMe, nick) {
 }
 function removePlayer(id) {
   if (players[id]) dropHose(players[id]);
+  players[id]?.pet?.el.remove();
   players[id]?.el.remove();
   delete players[id];
   renderRoster();
@@ -281,11 +283,12 @@ function puff(x, y) {
 }
 function renderRoster() {
   const list = Object.values(players).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
+  syncPets(list, $('#players'), CREW);
   $('#roster').innerHTML = session.mode === 'solo' ? '' : list.map((p) => `<span class="${p.isMe ? 'me' : ''}" style="--c:${CREW[p.role].color}">${esc(label(p))}</span>`).join('');
   $('#lobby-list').innerHTML = ROLE_ORDER.map((r) => {
     const p = list.find((q) => q.role === r);
     return p
-      ? `<li class="on" style="--c:${CREW[r].color}"><span class="tick" aria-hidden="true">✓</span><span><b>${esc(label(p))}</b></span></li>`
+      ? `<li class="on" style="--c:${CREW[r].color}"><span class="tick" aria-hidden="true">✓</span><span><b>${esc(label(p))}</b></span>${p.pet ? '<small class="pet-badge"><img alt="" src="'+p.pet.art.getAttribute('src')+'">'+p.pet.name+'</small>' : ''}</li>`
       : `<li><span class="tick" aria-hidden="true"></span><span><b>Bekleniyor…</b></span></li>`;
   }).join('');
   if (!ui.started && session.mode === 'host') $('#lobby-note').textContent = list.length > 1 ? `${list.length}/4 astronot hazır.` : 'Ekibin katılmasını bekleyebilir ya da tek başına başlatabilirsin.';
@@ -1475,7 +1478,7 @@ function playReturn(result) {
     team() {
       share();
       return Object.values(players).map((p) => ({ me: p.isMe, room: p.room, x: p.x, y: p.y, face: p.face, moving: p.moving, dist: p.dist,
-        vx: p.isMe ? me.vx : 0, hurt: p.isMe ? me.hurt : 0, hue: CREW[p.role].hue, color: CREW[p.role].color, name: label(p) }))
+        vx: p.isMe ? me.vx : 0, hurt: p.isMe ? me.hurt : 0, hue: CREW[p.role].hue, color: CREW[p.role].color, name: label(p), pet: p.pet?.art }))
         .sort((a, b) => a.me - b.me);
     },
   });
@@ -1631,7 +1634,8 @@ function frame(now) {
     if (room !== "outside" && room === P.room && Math.floor(P.dist / (4 * STEP_PX)) > stride) footstep(room);
     if (room !== P.room) showRoom(y);
   }
-  for (const p of Object.values(players)) {
+  const crew = Object.values(players);
+  for (const p of crew) {
     if (!p.isMe && p.tx != null) {
       const k = Math.min(1, dt * 12);
       p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k;
@@ -1639,6 +1643,7 @@ function frame(now) {
     p.el.hidden = p.room !== P?.room || LANDING_ROOMS.includes(p.room);
     if (p.hose && (p.el.hidden || p.room !== 'outside')) dropHose(p);
     if (!p.el.hidden) drawWalker(p, dt);
+    follow(p, crew, dt, now, reduced);
   }
   updatePrompt();
   if (ui.modal && !ui.ended) replay.sample(now);

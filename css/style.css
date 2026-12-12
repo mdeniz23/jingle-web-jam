@@ -797,3 +797,11 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 #landing[hidden] { display: none; }
 #landing canvas { display: block; width: 100%; image-rendering: pixelated; border: 2px solid #334374; border-radius: 12px; }
 #landing-skip { position: absolute; right: 12px; top: 12px; opacity: .75; }
+
+/* Three-player robot companions */
+.robot-pet { position:absolute; left:0; top:0; width:0; height:0; pointer-events:none; }
+.robot-pet img { position:absolute; left:-22px; top:-21px; width:44px; height:42px; object-fit:contain; image-rendering:pixelated; }
+.robot-pet span { position:absolute; top:21px; left:0; transform:translateX(-50%); font:700 12px/1.3 var(--font);
+  color:var(--owner); border-radius:5px; padding:0 5px; background:#080f2ef0; }
+.slots .pet-badge { display:flex; align-items:center; gap:5px; color:var(--c); font-size:13px; margin-left:auto; }
+.pet-badge img { width:29px; height:29px; object-fit:contain; image-rendering:pixelated; }

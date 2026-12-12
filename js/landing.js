@@ -159,6 +159,15 @@ export function playLanding({ canvas, me, team, onDone, reduced, footstep }) {
     c.fillRect(x - r, y - r + q, r * 2, (r - q) * 2); c.fillRect(x - r + q, y - r, (r - q) * 2, r * 2);
     c.globalAlpha = 1;
   }
+  function companion(p, x, y) {
+    if (!p.pet?.naturalWidth) return;
+    const side = x < 55 ? 1 : x > W-55 && p.room === 'fall' ? -1 : -p.face;
+    c.save();
+    c.translate(x + side * 48, y + (reduced ? 0 : 3*Math.sin(time*4 + p.hue)));
+    c.scale(-side, 1);
+    put(p.pet, -17, -19, 34, 38);
+    c.restore();
+  }
   function chute(p, x, y, t) {
     const img = tint('chute', p.hue), w = 150, h = ready(ART.chute) ? w * ART.chute.naturalHeight / ART.chute.naturalWidth : 200;
     c.save();
@@ -166,6 +175,7 @@ export function playLanding({ canvas, me, team, onDone, reduced, footstep }) {
     c.rotate((p.vx ?? 0) / 900 + Math.sin(t * 1.6 + (p.hue ?? 0)) * .05 + (p.hurt > 0 && !reduced ? Math.sin(p.hurt * 22) * .3 * p.hurt : 0));
     put(img, -w / 2, -h * .4, w, h);
     c.restore();
+    companion(p, x, y + 8);
     text(p.name, x, y - h * .77, 14, p.color);
   }
   function walker(p, x, y) {
@@ -178,6 +188,7 @@ export function playLanding({ canvas, me, team, onDone, reduced, footstep }) {
     c.scale(p.face < 0 ? -1 : 1, 1);
     c.drawImage(img, fw * f, 0, fw, img.height, -32, -77, 65, 80);
     c.restore();
+    companion(p, x, y - 32);
     text(p.name, x, y - 86, 14, p.color);
   }
 
