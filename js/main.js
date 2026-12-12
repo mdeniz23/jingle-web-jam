@@ -431,14 +431,70 @@ function showPatch(id, on) {
 }
 function renderAll(force) { if (force) ui.sig = {}; renderHUD(); }
 
-// ---------------- oyuncu çizimi ----------------
+// ---------------- yürüyen astronotlar ----------------
+// Kare: 0 adım A · 1 geçiş · 2 adım B · 3 geçiş. Her ~11 px yürüyüşte bir kare ilerler.
+const STEP_PX = 11;
 const pEl = $('#player'), prompt = $('#prompt');
-function drawPlayer() {
-  const bob = P.moving ? Math.abs(Math.sin(P.walkT * 12)) * -4 : 0;
-  const tilt = P.moving ? Math.sin(P.walkT * 12) * 4 : 0;
-  pEl.style.transform = `translate(${P.x - 26}px, ${P.y - 77 + bob}px)`;
-  pEl.querySelector('img').style.transform = `scaleX(${P.face}) rotate(${tilt}deg)`;
-  pEl.style.zIndex = Math.round(P.y);
+pEl.querySelector('.spr').style.backgroundImage = 'url(assets/astronaut_walk.png)';
+const PLAYER_CFG = { w: 65, h: 80, face: 1 };
+
+function drawWalker(el, o, cfg) {
+  const frame = o.moving ? Math.floor(o.dist / STEP_PX) % 4 : 1;
+  const bob = o.moving && frame % 2 === 1 ? -1 : 0;
+  el.style.transform = `translate(${o.x - cfg.w / 2}px, ${o.y - cfg.h + bob}px)`;
+  const spr = el.firstElementChild.nextElementSibling;
+  spr.style.backgroundPositionX = `${-frame * cfg.w}px`;
+  spr.style.transform = `scaleX(${o.face * cfg.face})`;
+  el.style.zIndex = Math.round(o.y);
+  // adım tozu: ayak yere bastığı karelerde
+  if (o.moving && frame !== o.lastFrame && frame % 2 === 0 && !reduced) puff(o.x + (frame ? -6 : 6) * o.face, o.y - 2);
+  o.lastFrame = frame;
+}
+function puff(x, y) {
+  const d = document.createElement('div');
+  d.className = 'puff';
+  d.style.left = `${x}px`; d.style.top = `${y}px`;
+  $('#puffs').appendChild(d);
+  setTimeout(() => d.remove(), 520);
+}
+function drawPlayer() { drawWalker(pEl, P, PLAYER_CFG); }
+
+// mürettebat: odalarında devriye gezer, siz yaklaşınca durup size döner
+const npcs = {};
+for (const [k, c] of Object.entries(CREW)) {
+  if (!c.walk) continue;
+  const el = document.createElement('div');
+  el.className = 'walker';
+  el.style.setProperty('--w', `${c.walk.w}px`);
+  el.style.setProperty('--h', `${c.walk.h}px`);
+  el.innerHTML = `<div class="shadow"></div><div class="spr"></div>${c.walk.note ? '<span class="note" aria-hidden="true">♪</span>' : ''}`;
+  el.querySelector('.spr').style.backgroundImage = `url(${c.walk.sheet})`;
+  $('#crew').appendChild(el);
+  const [x, y] = c.walk.route[0];
+  npcs[k] = { el, cfg: c.walk, x, y, face: c.walk.face, moving: false, dist: 0, i: 0, wait: 1 + Math.random() * 2 };
+}
+function stepCrew(dt, frozen) {
+  for (const [k, n] of Object.entries(npcs)) {
+    const talking = ui.modal?.type === 'crew' && ui.modal.key === k;
+    const near = Math.hypot(P.x - n.x, P.y - n.y) < 70;
+    if (frozen || talking || near) {
+      n.moving = false;
+      if (near || talking) n.face = P.x >= n.x ? 1 : -1;
+    } else if (n.wait > 0) {
+      n.wait -= dt; n.moving = false;
+    } else {
+      const [tx, ty] = n.cfg.route[(n.i + 1) % n.cfg.route.length];
+      const dx = tx - n.x, dy = ty - n.y, d = Math.hypot(dx, dy);
+      if (d < 2) { n.i = (n.i + 1) % n.cfg.route.length; n.wait = 1.2 + Math.random() * 2.5; n.moving = false; }
+      else {
+        const sp = Math.min(d, 48 * dt);
+        n.x += (dx / d) * sp; n.y += (dy / d) * sp; n.dist += sp; n.moving = true;
+        if (Math.abs(dx) > 1) n.face = dx > 0 ? 1 : -1;
+      }
+    }
+    CREW[k].pos.x = n.x; CREW[k].pos.y = n.y;
+    drawWalker(n.el, n, n.cfg);
+  }
 }
 function updatePrompt() {
   const t = ui.modal || !ui.started ? null : nearTarget();
@@ -551,6 +607,7 @@ function frame(now) {
     if (!ui.modal && !ui.paused) stepPlayer(P, keys, dt);
   }
   drawPlayer();
+  stepCrew(dt, !ui.started || ui.paused || !!ui.modal && ui.modal.type !== 'crew' || S.failed || S.launched);
   updatePrompt();
   snow(dt);
   hudT += dt;

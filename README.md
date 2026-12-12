@@ -4,7 +4,7 @@
 
 24 Aralık 2026, 22:00 UTC. Aurora-26 istasyonunda güç dağıtımı, yaşam destek ve yönelim sistemleri arızalandı ve otomatik kalkış izni kilitlendi. Dört astronotun Noel sabahı 06:00'da evde olması gerekiyor. Dönüş yolculuğu 120 dakika sürdüğü için onarım ve ayrılış için **360 simülasyon dakikası** var.
 
-Oyuncu, Dünya'daki görev kontrol ekibi adına **Komutan Ada**'yı yönetir. İstasyonda yürür, modüllere girer, sensörleri ve kayıtları okuyup arızayı teşhis eder, micro-botlara görev atar ve onarım prosedürünü (bulmacayı) çözer. Her onarım **dönüş kapsülünün üzerinde görünür**: açık kapak kapanır, O₂ sızıntısı durur, burun ve kanat düzelir, uyarı ışığı yeşile döner.
+Oyuncu, Dünya'daki görev kontrol ekibi adına **Komutan Ada**'yı yönetir. Astronotlar adım adım yürür (4 kareli yürüme animasyonu, adım tozu); Deniz ve Dr. Elif odalarında devriye gezer, yanlarına gidince durup size döner, Pilot Mert konsolda çalışır. İstasyonda yürür, modüllere girer, sensörleri ve kayıtları okuyup arızayı teşhis eder, micro-botlara görev atar ve onarım prosedürünü (bulmacayı) çözer. Her onarım **dönüş kapsülünün üzerinde görünür**: açık kapak kapanır, O₂ sızıntısı durur, burun ve kanat düzelir, uyarı ışığı yeşile döner.
 
 ## Hızlı başlangıç
 
@@ -83,10 +83,14 @@ js/engine.js          # simülasyon motoru: advance(), kurallar, doğrulama, NOV
 js/world.js           # yürünebilir alanlar, A* yol bulma, oyuncu hareketi
 js/puzzles.js         # güç yönlendirme, boru hattı, yıldız izleyici
 js/main.js            # arayüz, oyun döngüsü, pencereler, final
-assets/station.png    # harita (astronot ve saat silinmiş)
+assets/station.png    # harita (oyuncu, Deniz, Elif, saat silinmiş)
 assets/astronaut.png  # oyuncu sprite'ı (haritadan kesildi)
+assets/*_walk.png     # 4 kareli yürüme sprite sheet'leri (oyuncu, Deniz, Elif)
+assets/crew_*.png     # mürettebat sprite'ları (haritadan kesildi)
 assets/fix_*.png      # kapsül onarım katmanları
-tools/build_assets.py # onarım katmanlarını üreten script
+tools/build_assets.py # onarım katmanlarını üretir
+tools/extract_npcs.py # mürettebatı haritadan keser, yerlerini zeminle doldurur
+tools/build_walk.py   # tek sprite'tan yürüme animasyonu (adım A, geçiş, adım B, geçiş)
 tests/engine.test.js  # simülasyon testleri
 .github/workflows/pages.yml  # main'e push → test → GitHub Pages
 ```

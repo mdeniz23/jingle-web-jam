@@ -117,9 +117,11 @@ export const POWER_CAP = 12;
 export const CREW = {
   ada: { name: 'Komutan Ada', role: 'Görev komutanı (siz yönetiyorsunuz)' },
   deniz: { name: 'Deniz', role: 'Elektrik mühendisi', pos: { x: 228, y: 455 },
+    walk: { sheet: 'assets/deniz_walk.png', w: 67, h: 72, face: -1, route: [[228, 456], [150, 412], [262, 414], [205, 470]] },
     hint: 'Bus-B tamamen gitti. Lab hattının izolasyonu çok düşük, orayı tekrar açarsak sigorta yine atar.',
     family: 'Babacığım, ağaç süsledik ama tepe yıldızını sana sakladık. Sen takacaksın! — Ela (7)' },
-  elif: { name: 'Dr. Elif', role: 'Yaşam destek uzmanı', pos: { x: 552, y: 205 },
+  elif: { name: 'Dr. Elif', role: 'Yaşam destek uzmanı', pos: { x: 552, y: 217 },
+    walk: { sheet: 'assets/elif_walk.png', w: 59, h: 68, face: 1, route: [[552, 217], [470, 224], [630, 222], [560, 226]], note: true },
     hint: 'Islık sesi 4. bölmeden geliyor. Conta da valf de lazım, stokta tek conta var, dikkat.',
     family: 'Annem kurabiyeleri yaptı, senin payını kimse yemeyecek. Söz! — Kerem' },
   mert: { name: 'Pilot Mert', role: 'Navigasyon', pos: { x: 985, y: 530 },

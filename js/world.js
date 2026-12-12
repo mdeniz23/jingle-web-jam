@@ -98,7 +98,7 @@ function simplify(pts) {
 
 // --- oyuncu ---
 export function createPlayer() {
-  return { x: 560, y: 470, face: 1, moving: false, path: [], speed: 150, walkT: 0 };
+  return { x: 560, y: 470, face: 1, moving: false, path: [], speed: 150, walkT: 0, dist: 0 };
 }
 
 export function stepPlayer(p, keys, dt) {
@@ -119,10 +119,12 @@ export function stepPlayer(p, keys, dt) {
   if (!p.moving) return;
   vx /= len; vy /= len;
   const step = p.speed * dt;
+  const ox = p.x, oy = p.y;
   const nx = { x: p.x + vx * step, y: p.y };
   if (walkable(nx)) p.x = nx.x;
   const ny = { x: p.x, y: p.y + vy * step };
   if (walkable(ny)) p.y = ny.y;
+  p.dist += Math.hypot(p.x - ox, p.y - oy);
   if (Math.abs(vx) > 0.2) p.face = vx > 0 ? 1 : -1;
   p.walkT += dt;
 }

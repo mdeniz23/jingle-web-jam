@@ -92,9 +92,14 @@ kbd { font: 12px var(--px); background: var(--panel2); border: 1px solid var(--l
 .tag .pb i { display: block; height: 100%; background: var(--amber); }
 
 /* player */
-#player { position: absolute; width: 53px; height: 77px; pointer-events: none; will-change: transform; }
-#player img { position: absolute; left: 0; bottom: 0; width: 53px; height: 77px; image-rendering: pixelated; }
-#player .shadow { position: absolute; left: 6px; bottom: -4px; width: 41px; height: 10px; border-radius: 50%; background: #0a1450; opacity: .55; }
+/* yürüyen astronotlar: 4 kareli sprite sheet (adım A, geçiş, adım B, geçiş) */
+.walker { position: absolute; left: 0; top: 0; width: var(--w); height: var(--h); pointer-events: none; will-change: transform; }
+.walker .spr { position: absolute; inset: 0; background: 0 0 / calc(var(--w) * 4) var(--h) no-repeat; image-rendering: pixelated; transform-origin: 50% 100%; }
+.walker .shadow { position: absolute; left: 50%; bottom: -3px; width: 40px; height: 10px; margin-left: -20px; border-radius: 50%; background: #0a1450; opacity: .5; }
+.walker .note { position: absolute; left: 70%; top: -8px; font: 700 20px var(--px); color: var(--gold); text-shadow: 0 2px 0 #7a5a00; animation: note 2.2s ease-in-out infinite; }
+@keyframes note { 0% { transform: translate(0, 4px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(10px, -16px); opacity: 0; } }
+.puff { position: absolute; width: 10px; height: 5px; margin: -3px 0 0 -5px; border-radius: 50%; background: #dfe8ff; opacity: .55; pointer-events: none; animation: puff .5s ease-out forwards; }
+@keyframes puff { to { transform: translateY(-4px) scale(2.2); opacity: 0; } }
 #prompt { z-index: 2000; position: absolute; transform: translate(-50%, -100%); font: 700 14px var(--px); background: var(--gold); color: #1a1400;
   padding: 4px 10px; border-radius: 6px; white-space: nowrap; box-shadow: 0 3px 0 #a3801c; pointer-events: none; animation: bob 1s ease-in-out infinite; }
 @keyframes bob { 50% { margin-top: -4px; } }
