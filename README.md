@@ -25,7 +25,7 @@ npm test             # simülasyon kuralları testleri
   Diğer bilgisayarlar:    http://192.168.1.23:5173/
 ```
 
-Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=10` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
+Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=11` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
 
 `index.html`'e çift tıklamak çalışmaz (tarayıcı ES modüllerini dosyadan yüklemez); oyunu her zaman bir sunucudan açın.
 
@@ -69,11 +69,11 @@ Adımlar:
 
 | Eylem | Kontrol |
 |---|---|
-| Yürü | `W A S D` / ok tuşları **veya** haritada bir yere tıkla (A* yol bulma) |
-| Modül / kapsül / mürettebat ile etkileşim | Yaklaş ve `E` (ya da doğrudan tıkla) |
+| Yürü | `W A S D` / ok tuşları |
+| Modül / kapsül ile etkileşim | Yaklaş ve `E` |
 | Pencereyi kapat | `Esc` |
-| Görev paneli (ilerleme ve kalan görevler) | `G` veya sağ üstteki düğme |
-| Duraklat / hızlandır ×4 | `P` / `F` veya üst bardaki düğmeler |
+| Görev paneli (ilerleme ve kalan görevler) | Sağ üstteki düğme |
+| Duraklat / hızlandır ×4 | Üst bardaki düğmeler |
 
 Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama kararın kendisi (tarama, onarım, şarj) simülasyon dakikası harcar.
 
@@ -126,7 +126,7 @@ index.html            # tek sayfa, login yok, doğrudan görev ekranı
 css/style.css         # tema, HUD, harita katmanları, bulmacalar
 js/data.js            # senaryo: tüm sayılar, sensörler, mürettebat
 js/engine.js          # simülasyon motoru: advance(), kurallar, doğrulama, NOVA
-js/world.js           # yürünebilir alanlar, A* yol bulma, oyuncu hareketi
+js/world.js           # yürünebilir alanlar ve oyuncu hareketi
 js/puzzles.js         # devre kartı, buz çözme ve O₂ dolumu, yıldız izleyici
 js/main.js            # arayüz, oyun döngüsü, oturum (solo / ev sahibi / katılımcı), final
 js/net.js             # bağlantı katmanı: yerel sunucu (WebSocket), internet (MQTT), BroadcastChannel

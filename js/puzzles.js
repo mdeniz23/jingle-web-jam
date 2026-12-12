@@ -1,6 +1,6 @@
 // Güç, yaşam destek ve yönelim bulmacaları. Her biri bir kapsayıcıya çizilir ve onChange(valid, data) çağırır.
-import { POWER_LINES, POWER_CAP, CALIB_TARGET, CIRCUIT } from './data.js?v=10';
-import { lineLoad, checkLines, bands, inBand, thawed, oxygenReady, melt, seal } from './engine.js?v=10';
+import { POWER_LINES, POWER_CAP, CALIB_TARGET, CIRCUIT } from './data.js?v=11';
+import { lineLoad, checkLines, bands, inBand, thawed, oxygenReady, melt, seal } from './engine.js?v=11';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 

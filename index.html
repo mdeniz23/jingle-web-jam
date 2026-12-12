@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A pixel-art space station mission-control game set on Christmas Eve, playable alone or by up to four players on different computers joining with a room code. Astronauts spawn in the middle of the station, walk to power, oxygen and navigation modules, assign micro-bots, solve repair puzzles and watch the damaged return capsule get repaired before the launch window closes. Snow, winter lights and family messages give it a holiday escape-room feel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=10">
+<link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body>
 <header class="top">
@@ -15,9 +15,9 @@
   <button id="room-chip" class="chip" hidden aria-label="Oda bilgisi ve katılma kodu"></button>
   <div id="roster" class="roster" aria-label="İstasyondaki astronotlar"></div>
   <div class="top-btns">
-    <button id="btn-pause" aria-pressed="false" title="Duraklat (P)">Duraklat</button>
-    <button id="btn-fast" aria-pressed="false" title="Zamanı hızlandır (F)">Hızlandır ×4</button>
-    <button id="btn-panel" aria-expanded="false" aria-controls="drawer" title="Görev paneli (G)">Görev paneli</button>
+    <button id="btn-pause" aria-pressed="false" title="Duraklat">Duraklat</button>
+    <button id="btn-fast" aria-pressed="false" title="Zamanı hızlandır">Hızlandır ×4</button>
+    <button id="btn-panel" aria-expanded="false" aria-controls="drawer" title="Görev paneli">Görev paneli</button>
     <button id="btn-reset" title="Görevi sıfırla">Sıfırla</button>
   </div>
 </header>
@@ -49,7 +49,6 @@
       <div class="nova" aria-live="polite">
         <span class="nova-eye" aria-hidden="true"></span>
         <p><b>NOVA</b> <span id="nova-text"></span></p>
-        <button id="nova-go" class="ghost-btn">Modülü aç</button>
       </div>
     </div>
     <div id="pause-veil" hidden>Duraklatıldı</div>
@@ -96,7 +95,7 @@
       </div>
     </div>
     <p id="intro-msg" class="note" aria-live="polite"></p>
-    <p class="keys">Yürü <kbd>WASD</kbd> · Aç <kbd>E</kbd></p>
+    <p class="keys">Yürü <kbd>WASD</kbd> / <kbd>← ↑ ↓ →</kbd> · Aç <kbd>E</kbd></p>
   </div>
 </div>
 
@@ -123,8 +122,8 @@
   <div class="dialog end" id="end-body"></div>
 </div>
 
-<script src="js/vendor/mqtt.min.js?v=10"></script>
-<script src="js/vendor/qrcode.js?v=10"></script>
-<script type="module" src="js/main.js?v=10"></script>
+<script src="js/vendor/mqtt.min.js?v=11"></script>
+<script src="js/vendor/qrcode.js?v=11"></script>
+<script type="module" src="js/main.js?v=11"></script>
 </body>
 </html>

@@ -4,11 +4,11 @@
 //   solo   : tek bilgisayar. Pencere açıkken simülasyon durur.
 //   host   : görev kontrolü (sunum bilgisayarı). Simülasyonu tek başına bu çalıştırır, durumu herkese yayınlar.
 //   client : odaya katılan bilgisayar. Kendi astronotunu yürütür, kararlarını ev sahibine gönderir.
-import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN, SPAWN_OFFSETS, SCAN, RECHARGE } from './data.js?v=10';
-import * as E from './engine.js?v=10';
-import { MAP_W, MAP_H, findPath, createPlayer, stepPlayer } from './world.js?v=10';
-import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=10';
-import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=10';
+import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN, SPAWN_OFFSETS, SCAN, RECHARGE } from './data.js?v=11';
+import * as E from './engine.js?v=11';
+import { MAP_W, MAP_H, createPlayer, stepPlayer } from './world.js?v=11';
+import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=11';
+import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=11';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -27,7 +27,7 @@ let S, ui, P;
 function freshUi(prev) {
   return {
     started: prev?.started ?? false, paused: false, fast: false, modal: null, ff: 0, ffDone: null, ended: false,
-    drawer: prev?.drawer ?? false, pendingOpen: null, sig: {}, family: new Set(), fails: {},
+    drawer: prev?.drawer ?? false, sig: {}, family: new Set(), fails: {},
     plans: Object.fromEntries(Object.keys(MODULES).map((k) => [k, { bot: null, parts: {}, puzzleOk: false, lines: null }])),
     cache: { power: { circuit: newCircuit(), loaded: null }, life: E.newTanks(), nav: { calib: { pitch: 0, yaw: 0, roll: 0 } } },
   };
@@ -47,10 +47,9 @@ function newGame() {
 
 // ================= sahne =================
 const stage = $('#stage'), box = $('#stage-box');
-let scale = 1;
 function fit() {
   const top = $('.top').getBoundingClientRect().height + 14 + 28 + 10;   // üst çubuk, girlanda, boşluk
-  scale = Math.min((innerWidth - 32) / MAP_W, (innerHeight - top) / MAP_H);
+  let scale = Math.min((innerWidth - 32) / MAP_W, (innerHeight - top) / MAP_H);
   scale = Math.max(0.3, scale);
   box.style.width = `${MAP_W * scale}px`;
   box.style.height = `${MAP_H * scale}px`;
@@ -116,7 +115,7 @@ function removePlayer(id) {
   delete players[id];
   renderRoster();
 }
-function respawn(p) { Object.assign(p, spawnPoint(p.role), { path: [], moving: false }); beam(p.x, p.y); }
+function respawn(p) { Object.assign(p, spawnPoint(p.role), { moving: false }); beam(p.x, p.y); }
 function beam(x, y) {
   if (reduced) return;
   const b = document.createElement('div');
@@ -375,7 +374,7 @@ function checkFails() {
   }
 }
 
-// ================= klavye ve fare =================
+// ================= harita kontrolleri =================
 const keys = { up: false, down: false, left: false, right: false };
 const KEYMAP = { ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right' };
 const overlayOpen = () => !$('#intro').hidden || !$('#lobby').hidden || !$('#end').hidden;
@@ -383,29 +382,13 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { closeModal(); $('#lobby').hidden = true; toggleDrawer(false); return; }
   if (!P || ui.modal || overlayOpen() || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
   if (KEYMAP[e.key]) { keys[KEYMAP[e.key]] = true; e.preventDefault(); return; }
-  const onButton = document.activeElement?.tagName === 'BUTTON';
-  if (e.key === 'e' || e.key === 'E' || (!onButton && (e.key === 'Enter' || e.key === ' '))) {
-    const t = nearTarget();
-    if (t) { e.preventDefault(); openTarget(t); }
+  if (!e.repeat && (e.key === 'e' || e.key === 'E')) {
+    const target = nearTarget();
+    if (target) { e.preventDefault(); openModal(target.type, target.key); }
   }
-  if ((e.key === 'p' || e.key === 'P') && session.mode !== 'client') togglePause();
-  if ((e.key === 'f' || e.key === 'F') && session.mode !== 'client') toggleFast();
-  if (e.key === 'g' || e.key === 'G') toggleDrawer();
 });
 addEventListener('keyup', (e) => { if (KEYMAP[e.key]) keys[KEYMAP[e.key]] = false; });
 addEventListener('blur', () => Object.keys(keys).forEach((k) => (keys[k] = false)));
-
-stage.addEventListener('click', (e) => {
-  if (!P || ui.modal) return;
-  const r = stage.getBoundingClientRect();
-  const pt = { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale };
-  const target = targetAt(pt);
-  let dest = pt;
-  if (target?.type === 'mod') { const z = MODULES[target.key].zone; dest = { x: z.x + z.w / 2, y: z.y + z.h - 12 }; }
-  if (target?.type === 'rocket') dest = { x: rz.cx, y: rz.cy + rz.r - 14 };
-  P.path = findPath(P, dest);
-  ui.pendingOpen = target;
-});
 
 const setBtn = (sel, on) => $(sel).setAttribute('aria-pressed', String(on));
 function togglePause() { ui.paused = !ui.paused; setBtn('#btn-pause', ui.paused); $('#pause-veil').hidden = !ui.paused; pushState(); }
@@ -430,15 +413,9 @@ $('#btn-reset').onclick = () => {
 };
 $('#dlg-close').onclick = closeModal;
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
-$('#nova-go').onclick = () => { const n = E.nova(S); if (n.target) openTarget(n.target === 'rocket' ? { type: 'rocket' } : { type: 'mod', key: n.target }); };
 
 // ================= hedefler =================
 const inZone = (p, z, pad = 0) => p.x >= z.x - pad && p.x <= z.x + z.w + pad && p.y >= z.y - pad && p.y <= z.y + z.h + pad;
-function targetAt(pt) {
-  for (const [k, m] of Object.entries(MODULES)) if (inZone(pt, m.zone)) return { type: 'mod', key: k };
-  if (Math.hypot(pt.x - rz.cx, pt.y - rz.cy) < rz.r) return { type: 'rocket' };
-  return null;
-}
 function inRange(t) {
   if (t.type === 'mod') return inZone(P, MODULES[t.key].zone, 18);
   return Math.hypot(P.x - rz.cx, P.y - rz.cy) < rz.r + 30;
@@ -446,11 +423,6 @@ function inRange(t) {
 function nearTarget() {
   const all = [...Object.keys(MODULES).map((key) => ({ type: 'mod', key })), { type: 'rocket' }];
   return all.find(inRange) || null;
-}
-function openTarget(t) {
-  P.path = []; ui.pendingOpen = null;
-  if (t.type === 'mod') openModal('mod', t.key);
-  else openModal('rocket');
 }
 
 // ================= pencereler =================
@@ -661,8 +633,6 @@ function renderHUD() {
   renderProgress();
   const n = E.nova(S);
   $('#nova-text').textContent = n.text;
-  $('#nova-go').hidden = !n.target;
-  $('#nova-go').textContent = n.target === 'rocket' ? 'Kapsül' : n.target ? MODULES[n.target].short : '';
 
   for (const [k, m] of Object.entries(MODULES)) {
     const st = S.modules[k].status;
@@ -713,11 +683,6 @@ function renderAll(force) { if (force && ui) ui.sig = {}; renderHUD(); }
 const promptEl = $('#prompt');
 function updatePrompt() {
   const t = !P || ui.modal || overlayOpen() ? null : nearTarget();
-  if (P && ui.pendingOpen && !P.path.length && !ui.modal) {
-    const pend = ui.pendingOpen;
-    ui.pendingOpen = null;
-    if (inRange(pend)) { openTarget(pend); return; }
-  }
   if (!t) { promptEl.hidden = true; return; }
   promptEl.hidden = false;
   promptEl.textContent = 'E';
