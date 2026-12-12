@@ -4,11 +4,11 @@
 //   solo   : tek bilgisayar. Pencere açıkken simülasyon durur.
 //   host   : görev kontrolü (sunum bilgisayarı). Simülasyonu tek başına bu çalıştırır, durumu herkese yayınlar.
 //   client : odaya katılan bilgisayar. Kendi astronotunu yürütür, kararlarını ev sahibine gönderir.
-import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN, SPAWN_OFFSETS, SCAN, RECHARGE, RATES } from './data.js';
-import * as E from './engine.js';
-import { MAP_W, MAP_H, findPath, createPlayer, stepPlayer } from './world.js';
-import { powerPuzzle, pipePuzzle, calibPuzzle, newPipes, newCircuit, copyCells, powerFlow } from './puzzles.js';
-import { newCode, cleanCode, hostRoom, joinRoom, useLocal } from './net.js';
+import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN, SPAWN_OFFSETS, SCAN, RECHARGE, RATES } from './data.js?v=7';
+import * as E from './engine.js?v=7';
+import { MAP_W, MAP_H, findPath, createPlayer, stepPlayer } from './world.js?v=7';
+import { powerPuzzle, pipePuzzle, calibPuzzle, newPipes, newCircuit, copyCells, powerFlow } from './puzzles.js?v=7';
+import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=7';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -264,7 +264,7 @@ function doAction(kind, a, from) {
   const who = CREW[from === session.me ? session.role : roster.get(from)]?.name;
   if (kind === 'repair') {
     // devrenin beslediği hatları ev sahibi hesaplar, gönderilen sonuca güvenmez
-    const plan = a.mod === 'power' ? { ...a.plan, lines: powerFlow(a.plan.cells).lines } : a.plan;
+    const plan = a.mod === 'power' ? { ...a.plan, lines: powerFlow(a.plan.cells || []).lines } : a.plan;
     r = E.startRepair(S, a.mod, plan);
     if (r.ok && a.mod === 'power') S.circuit = copyCells(a.plan.cells);
   }
@@ -275,7 +275,7 @@ function doAction(kind, a, from) {
   if (kind === 'recharge') r = E.recharge(S, a.bot);
   if (kind === 'verify') r = E.verify(S);
   if (kind === 'lines') {
-    const { lines } = powerFlow(a.cells);
+    const { lines } = powerFlow(a.cells || []);
     const errors = S.modules.power.status === 'fixed' ? E.checkLines(lines) : ['Güç modülü henüz onarılmadı.'];
     r = { ok: false, errors };
     if (!errors.length) {
@@ -313,9 +313,12 @@ $('#join-form').addEventListener('submit', (e) => { e.preventDefault(); startCli
 $('#join-code').addEventListener('input', (e) => { e.target.value = cleanCode(e.target.value); });
 
 function joinUrl() {
-  const u = new URL(location.href);
+  // yerel sunucuda ev sahibi "localhost" ile açtıysa, diğerleri için ağ adresini kullan
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const u = new URL(netInfo.transport === 'ws' && local && netInfo.lan[0] ? netInfo.lan[0] : location.href);
   u.search = ''; u.hash = '';
   u.searchParams.set('oda', session.code);
+  if (netInfo.transport === 'internet' && netInfo.broker) u.searchParams.set('b', netInfo.broker);
   if (useLocal()) u.searchParams.set('yerel', '');
   return u.toString().replace('yerel=', 'yerel');
 }
@@ -327,7 +330,7 @@ function openLobby() {
   $('#btn-begin').hidden = session.mode !== 'host' || ui.started;
   $('#lobby-note').textContent = (session.mode === 'host'
     ? (ui.started ? 'Görev sürüyor. Geç katılanlar ortada belirir.' : 'Süre siz başlatınca işlemeye başlar. Geç katılanlar da ortada belirir.')
-    : 'Görevi ev sahibi başlatır.') + ` Bağlantı: ${session.transport === 'yerel' ? 'yerel (aynı tarayıcının sekmeleri)' : 'WebRTC (farklı bilgisayarlar)'}.`;
+    : 'Görevi ev sahibi başlatır.') + ` Bağlantı: ${{ yerel: 'yerel (aynı tarayıcının sekmeleri)', ws: 'yerel sunucu (aynı Wi-Fi\'daki bilgisayarlar)', internet: 'internet (her ağdan bilgisayar ve telefon)' }[session.transport]}.`;
   try {
     const qr = window.qrcode(0, 'M');
     qr.addData(joinUrl()); qr.make();
@@ -842,6 +845,10 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+detect().then((i) => {
+  const t = { ws: 'Yerel sunucu bulundu: aynı Wi-Fi\'daki bilgisayarlar bağlanabilir.', internet: 'İnternet üzerinden bağlanılır: farklı ağlardaki bilgisayarlar ve telefonlar katılabilir.', yerel: 'Test modu: yalnız bu tarayıcının sekmeleri bağlanır.' }[i.transport];
+  if (!$('#intro-msg').textContent) $('#intro-msg').textContent = t;
+});
 newGame();
 fit();
 renderAll(true);

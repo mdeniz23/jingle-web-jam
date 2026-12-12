@@ -1,5 +1,5 @@
 // Simülasyon motoru: arayüzden bağımsız, saf durum + kurallar.
-import { SIM, START, RATES, BOTS, STOCK, MODULES, POWER_LINES, POWER_CAP, RECHARGE, SCAN, ROCKET, LAUNCH_RULES } from './data.js';
+import { SIM, START, RATES, BOTS, STOCK, MODULES, POWER_LINES, POWER_CAP, RECHARGE, SCAN, ROCKET, LAUNCH_RULES } from './data.js?v=7';
 
 export function createState() {
   const bots = {};

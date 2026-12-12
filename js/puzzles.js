@@ -1,6 +1,6 @@
 // Üç onarım prosedürü (bulmaca). Her biri bir kapsayıcıya çizilir ve onChange(valid, data) çağırır.
-import { POWER_LINES, POWER_CAP, CALIB_TARGET, CIRCUIT } from './data.js';
-import { lineLoad, checkLines } from './engine.js';
+import { POWER_LINES, POWER_CAP, CALIB_TARGET, CIRCUIT } from './data.js?v=7';
+import { lineLoad, checkLines } from './engine.js?v=7';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
