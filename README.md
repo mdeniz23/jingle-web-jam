@@ -4,7 +4,7 @@
 
 24 Aralık 2026, 22:00 UTC. Aurora-26 istasyonunda güç dağıtımı, yaşam destek ve yönelim sistemleri arızalandı ve otomatik kalkış izni kilitlendi. Dört astronotun Noel sabahı 06:00'da evde olması gerekiyor. Dönüş yolculuğu 120 dakika sürdüğü için onarım ve ayrılış için **360 simülasyon dakikası** var.
 
-Oyun **tek başına** ya da **4 bilgisayara kadar ekip hâlinde** oynanır. Her oyuncu mürettebattan birini (Komutan Ada, Deniz, Dr. Elif, Pilot Mert) yönetir ve odaya katıldığı anda istasyonun ortasında ışınlanarak belirir. Astronotlar adım adım yürür, dururken nefes alıp verir. İstasyonda dolaşıp modüllere girer, sensörleri ve kayıtları okuyup arızayı teşhis eder, micro-botlara görev atar ve onarım prosedürünü (bulmacayı) çözersiniz. Her onarım **dönüş kapsülünün üzerinde görünür**: açık kapak kapanır, O₂ sızıntısı durur, burun ve kanat düzelir, uyarı ışığı yeşile döner.
+Oyun **tek başına** ya da **4 bilgisayara kadar ekip hâlinde** oynanır. Her oyuncu mürettebattan birini (Komutan Ada, Deniz, Dr. Elif, Pilot Mert) yönetir ve odaya katıldığı anda istasyonun ortasında ışınlanarak belirir. Astronotlar adım adım yürür, dururken nefes alıp verir. İstasyonda dolaşıp modüllere girer, sensörlere bakıp arızayı teşhis eder, micro-botlara görev atar ve onarım prosedürünü (bulmacayı) çözersiniz. Her onarım **dönüş kapsülünün üzerinde görünür**: açık kapak kapanır, O₂ sızıntısı durur, burun ve kanat düzelir, uyarı ışığı yeşile döner.
 
 ## Hızlı başlangıç
 
@@ -25,7 +25,7 @@ npm test             # simülasyon kuralları testleri
   Diğer bilgisayarlar:    http://192.168.1.23:5173/
 ```
 
-Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=7` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
+Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=8` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
 
 `index.html`'e çift tıklamak çalışmaz (tarayıcı ES modüllerini dosyadan yüklemez); oyunu her zaman bir sunucudan açın.
 
@@ -72,15 +72,15 @@ Adımlar:
 | Yürü | `W A S D` / ok tuşları **veya** haritada bir yere tıkla (A* yol bulma) |
 | Modül / kapsül / mürettebat ile etkileşim | Yaklaş ve `E` (ya da doğrudan tıkla) |
 | Pencereyi kapat | `Esc` |
-| Görev paneli (kalkış koşulları, arızalar, botlar, kayıt) | `G` veya sağ üstteki düğme |
+| Görev paneli (kalkış koşulları, botlar, stok) | `G` veya sağ üstteki düğme |
 | Duraklat / hızlandır ×4 | `P` / `F` veya üst bardaki düğmeler |
 
 Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama kararın kendisi (tarama, onarım, şarj) simülasyon dakikası harcar.
 
 ### Görev akışı
 
-1. **Teşhis:** Modüle gir, sensör tablosunu ve kayıtları oku. İstersen **SCOUT ile tara** (10 dk, 5 birim): kök neden ve gereken parçalar açıkça yazılır.
-2. **Plan:** robot seç → yedek parça seç → onarım prosedürünü çöz. Plan, kurallara uyana kadar **"Görevi başlat"** pasif kalır ve nedenleri tek tek listelenir.
+1. **Teşhis:** Modüle gir, sensör tablosuna bak. İstersen **Tara** (SCOUT, 10 dk, 5 birim): gereken parçalar yazılır.
+2. **Plan:** robot seç → yedek parça seç → onarım prosedürünü çöz. Plan, kurallara uyana kadar **"Görevi başlat"** pasif kalır ve ilk engel tek satırda yazılır. Güç görevinde robot ve parçalar hazırdır.
 3. **Uygulama:** Robot modüle uçar ve onarım arka planda sürer. Botlar **paralel** çalışabilir; strateji burada devreye girer.
 4. **Kalkış:** Üç modül onarılınca kapsülde SCOUT **son doğrulamayı** yapar. Kapsül şarjı %100 ve O₂ ≥ %20 olduğunda kalkış izni verilir.
 
@@ -106,13 +106,13 @@ Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama karar
 Kaybetme koşulları: O₂ %0 · enerji %0 · saat 04:00 UTC (pencere kapandı).
 Kazanma: tüm kalkış koşulları yeşil + kalkış izni.
 
-**NOVA** her an durumu okuyup açıklamalı öneri verir (örneğin "yedek batarya 6 sa 13 dk sonra biter, yönelim ve kapsül şarjı Bus-B'ye bağlı, önce güç"). Kararı her zaman kullanıcı verir.
+**NOVA** sıradaki adımı tek kısa cümleyle önerir (örneğin "Önce gücü onar."). Kararı her zaman kullanıcı verir.
 
 ## Değerlendirme kriterleriyle eşleşme
 
 | Kriter | Projede karşılığı |
 |---|---|
-| Problem çözümü ve strateji (%25) | Kayıtlardan teşhis, parça seçimi, bağımlılık (güç → yönelim), paralel bot planlama, enerji/şarj ödünleşimi, NOVA önceliklendirmesi |
+| Problem çözümü ve strateji (%25) | Sensörlerden teşhis, parça seçimi, bağımlılık (güç → yönelim), paralel bot planlama, enerji/şarj ödünleşimi, NOVA önceliklendirmesi |
 | UX / UI (%25) | Tek ekranda harita + HUD + kalkış kontrol listesi; her geçersiz işlem nedeniyle açıklanır; klavye ve fare; görünür odak; `prefers-reduced-motion` desteği |
 | Özgünlük (%15) | 4 bilgisayara kadar sunucusuz ekip oyunu (QR ile katıl, ortada belir); onarımlar kapsülün görüntüsünü adım adım değiştirir; aile mesajları güç planındaki bir seçime bağlı |
 | Teknik işlevsellik (%15) | Arayüzden bağımsız saf simülasyon motoru (`engine.js`), `node --test` ile 15 test, sıfırlama, sabit adımlı zaman |
@@ -124,7 +124,7 @@ Kazanma: tüm kalkış koşulları yeşil + kalkış izni.
 ```
 index.html            # tek sayfa, login yok, doğrudan görev ekranı
 css/style.css         # tema, HUD, harita katmanları, bulmacalar
-js/data.js            # senaryo: tüm sayılar, sensörler, kayıtlar, mürettebat
+js/data.js            # senaryo: tüm sayılar, sensörler, mürettebat
 js/engine.js          # simülasyon motoru: advance(), kurallar, doğrulama, NOVA
 js/world.js           # yürünebilir alanlar, A* yol bulma, oyuncu hareketi
 js/puzzles.js         # devre kartı, boru hattı, yıldız izleyici

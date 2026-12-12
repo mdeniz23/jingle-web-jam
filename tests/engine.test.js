@@ -24,7 +24,7 @@ test('aşırı yük reddedilir', () => {
 test('yönelim, güç onarılmadan başlatılamaz (bağımlılık)', () => {
   const s = E.createState();
   const r = E.checkRepair(s, 'nav', { bot: 'SCOUT', parts: { jiroskop: true }, puzzleOk: true });
-  assert.match(r.errors.join(' '), /Bağımlılık/);
+  assert.match(r.errors.join(' '), /Önce Güç onarılmalı/);
 });
 
 test('doğru plan süre sonunda modülü onarır, parça ve batarya düşer', () => {

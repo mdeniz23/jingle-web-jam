@@ -7,11 +7,11 @@
 <meta name="claude:search" content="A pixel-art space station mission-control game set on Christmas Eve, playable alone or by up to four players on different computers joining with a room code. Astronauts spawn in the middle of the station, walk to power, oxygen and navigation modules, assign micro-bots, solve repair puzzles and watch the damaged return capsule get repaired before the launch window closes. Snow, winter lights and family messages give it a holiday escape-room feel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=7">
+<link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body>
 <header class="top">
-  <div class="brand"><h1>Aurora-26</h1><p>Eve Dönüş Operasyonu</p></div>
+  <div class="brand"><h1>Aurora-26</h1></div>
   <button id="room-chip" class="chip" hidden aria-label="Oda bilgisi ve katılma kodu"></button>
   <div id="roster" class="roster" aria-label="İstasyondaki astronotlar"></div>
   <div class="top-btns">
@@ -39,10 +39,10 @@
 
     <!-- harita üstü HUD: ölçeklenmez, her ekranda okunur kalır -->
     <div class="hud-top">
-      <div class="clock"><span>UTC <b id="utc">22:00</b></span><span>Kalkışa kalan <b id="left" class="big">06:00</b></span></div>
-      <div class="meter" id="m-o2"><span class="k">O₂</span><div class="bar"><i></i></div><b></b><small></small></div>
-      <div class="meter" id="m-en"><span class="k">Enerji</span><div class="bar"><i></i></div><b></b><small></small></div>
-      <div class="meter" id="m-cap"><span class="k">Kapsül</span><div class="bar"><i></i></div><b></b><small></small></div>
+      <div class="clock"><span>Kalkışa <b id="left" class="big">06:00</b></span></div>
+      <div class="meter" id="m-o2"><span class="k">O₂</span><div class="bar"><i></i></div><b></b></div>
+      <div class="meter" id="m-en"><span class="k">Enerji</span><div class="bar"><i></i></div><b></b></div>
+      <div class="meter" id="m-cap"><span class="k">Kapsül</span><div class="bar"><i></i></div><b></b></div>
     </div>
     <div class="hud-bottom">
       <div class="nova" aria-live="polite">
@@ -52,18 +52,15 @@
       </div>
       <button id="go-chip" class="chip go-chip" aria-controls="drawer">Kalkış <b id="go-count">0/7</b></button>
     </div>
-    <div id="pause-veil" hidden>Simülasyon duraklatıldı</div>
+    <div id="pause-veil" hidden>Duraklatıldı</div>
     <div id="toasts" aria-live="polite"></div>
   </section>
-  <p class="help">Yürü: <kbd>W A S D</kbd> / ok tuşları veya haritaya tıkla · Etkileşim: <kbd>E</kbd> · Görev paneli: <kbd>G</kbd> · Duraklat: <kbd>P</kbd></p>
 </main>
 
 <aside id="drawer" class="drawer" aria-label="Görev paneli" hidden>
   <div class="drawer-head"><h2>Görev paneli</h2><button class="x" id="drawer-close" aria-label="Paneli kapat">×</button></div>
-  <section class="card"><h3>Kalkış koşulları</h3><ul id="checks" class="checks"></ul></section>
-  <section class="card"><h3>Arızalar</h3><ul id="mod-list" class="mods"></ul></section>
-  <section class="card"><h3>Micro-botlar</h3><ul id="bot-list" class="bots"></ul><div id="stock" class="stock"></div></section>
-  <section class="card"><h3>Olay kaydı</h3><ol id="log" class="log"></ol></section>
+  <section class="card"><h3>Kalkış</h3><ul id="checks" class="checks"></ul></section>
+  <section class="card"><h3>Botlar</h3><ul id="bot-list" class="bots"></ul><div id="stock" class="stock"></div></section>
 </aside>
 
 <div id="modal" class="overlay" hidden>
@@ -76,18 +73,14 @@
 <!-- açılış: oyun modu seçimi -->
 <div id="intro" class="overlay">
   <div class="dialog intro">
-    <p class="date">24 Aralık 2026 · 22:00 UTC</p>
     <h2>Mürettebat Noel'de evde olmalı.</h2>
-    <p>Aurora-26'da güç, yaşam destek ve yönelim arızalandı; kalkış izni kilitli. Noel sabahı 06:00'da Dünya'da olmak için <b>360 simülasyon dakikanız</b> var. Ekibinizle istasyona girin: her astronot ortada belirir.</p>
     <div class="modes">
       <div class="mode">
-        <h3>Görev oluştur</h3>
-        <p>Bu bilgisayar görev kontrolü olur. Ekrandaki kodu veya QR'ı ekibinle paylaş.</p>
+        <h3>Ekip kur</h3>
         <button id="btn-host" class="primary">Oda aç</button>
       </div>
       <div class="mode">
-        <h3>Göreve katıl</h3>
-        <p>Ev sahibinin ekranındaki 4 harfli kodu gir.</p>
+        <h3>Ekibe katıl</h3>
         <form id="join-form" class="join">
           <label for="join-code" class="sr">Oda kodu</label>
           <input id="join-code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD" required>
@@ -96,12 +89,11 @@
       </div>
       <div class="mode solo">
         <h3>Tek başına</h3>
-        <p>Bağlantı olmadan oyna.</p>
-        <button id="btn-solo" class="ghost-btn">Tek oyunculu başla</button>
+        <button id="btn-solo" class="ghost-btn">Başla</button>
       </div>
     </div>
     <p id="intro-msg" class="note" aria-live="polite"></p>
-    <p class="keys">Yürü: <kbd>WASD</kbd> / oklar veya tıkla · Etkileşim: <kbd>E</kbd></p>
+    <p class="keys">Yürü <kbd>WASD</kbd> · Aç <kbd>E</kbd></p>
   </div>
 </div>
 
@@ -113,15 +105,13 @@
     <div class="lobby-grid">
       <div>
         <p class="code" id="lobby-code">····</p>
-        <p class="note">Diğer bilgisayarlardan bu adresi açıp kodu girin veya QR'ı okutun:</p>
         <p class="url" id="lobby-url"></p>
         <button class="ghost-btn" id="copy-url">Bağlantıyı kopyala</button>
-        <h3>İstasyondakiler</h3>
         <ul id="lobby-list" class="lobby-list"></ul>
       </div>
       <div class="qr" id="lobby-qr" aria-label="Katılma bağlantısının QR kodu"></div>
     </div>
-    <div class="actions"><button id="btn-begin" class="primary">Görevi başlat</button><span class="note" id="lobby-note">Süre siz başlatınca işlemeye başlar. Geç katılanlar da ortada belirir.</span></div>
+    <div class="actions"><button id="btn-begin" class="primary">Görevi başlat</button></div>
   </div>
 </div>
 
@@ -130,8 +120,8 @@
   <div class="dialog end" id="end-body"></div>
 </div>
 
-<script src="js/vendor/mqtt.min.js?v=7"></script>
-<script src="js/vendor/qrcode.js?v=7"></script>
-<script type="module" src="js/main.js?v=7"></script>
+<script src="js/vendor/mqtt.min.js?v=8"></script>
+<script src="js/vendor/qrcode.js?v=8"></script>
+<script type="module" src="js/main.js?v=8"></script>
 </body>
 </html>

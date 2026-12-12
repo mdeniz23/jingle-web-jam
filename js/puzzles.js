@@ -1,6 +1,6 @@
 // Üç onarım prosedürü (bulmaca). Her biri bir kapsayıcıya çizilir ve onChange(valid, data) çağırır.
-import { POWER_LINES, POWER_CAP, CALIB_TARGET, CIRCUIT } from './data.js?v=7';
-import { lineLoad, checkLines } from './engine.js?v=7';
+import { POWER_LINES, POWER_CAP, CALIB_TARGET, CIRCUIT } from './data.js?v=8';
+import { lineLoad, checkLines } from './engine.js?v=8';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -80,10 +80,9 @@ export function powerPuzzle(el, ctx, onChange) {
       const [c, r] = o.at.split(',').map(Number), l = line(id);
       const pos = { E: [C.cols + 2, r + 2], N: [c + 2, 1], S: [c + 2, C.rows + 2] }[o.side];
       const state = !lines[id] ? '' : l.faulty ? 'short' : 'live';
-      return `<div class="term ${state} ${l.faulty ? 'faulty' : ''} ${{ N: 'up', S: 'down' }[o.side] || ''}" style="grid-column:${pos[0]};grid-row:${pos[1]}"><b>${esc(l.short || l.label)}</b><span>${l.faulty ? 'arızalı' : l.critical ? 'gerekli' : 'isteğe bağlı'}</span></div>`;
+      return `<div class="term ${state} ${l.faulty ? 'faulty' : l.critical ? 'need' : ''} ${{ N: 'up', S: 'down' }[o.side] || ''}" style="grid-column:${pos[0]};grid-row:${pos[1]}"><b>${esc(l.short || l.label)}</b><i class="sr">${l.faulty ? 'arızalı, enerji vermeyin' : l.critical ? 'gerekli' : 'isteğe bağlı'}</i></div>`;
     }).join('');
     el.innerHTML = `
-      <p class="pz-intro">Enerjiyi bataryadan sağdaki <b>üç çıkışa</b> ulaştırın. <b class="bad">Lab'a enerji vermeyin.</b></p>
       <div class="board" style="--cols:${C.cols}">
         <div class="term src live" style="grid-column:1;grid-row:${+C.source.at.split(',')[1] + 2}"><b>Batarya</b><span>${load} / ${POWER_CAP} kW</span></div>
         ${cellHtml}${outHtml}
@@ -95,7 +94,6 @@ export function powerPuzzle(el, ctx, onChange) {
         }).join('')}
         <button data-k="del" data-f="tdel" aria-pressed="${st.pick === 'del'}"><i aria-hidden="true">✂</i><span>Sök</span></button>
       </div>
-      <p class="note">Parça seçin, boş yuvaya tıklayın. Takılı parçaya tıklayınca döner.</p>
       <p class="pz-status ${errors.length ? 'bad' : 'good'}" aria-live="polite">${errors[0] || 'Devre tamam!'}</p>`;
 
     el.querySelectorAll('[data-k]').forEach((b) => {
@@ -185,7 +183,6 @@ export function pipePuzzle(el, ctx, onChange) {
   const draw = (focusIdx) => {
     const { filled, done } = flow(tiles);
     el.innerHTML = `
-      <p class="pz-intro">Borulara tıklayıp döndürün. O₂ tankından kabin manifolduna kesintisiz hat kurun.</p>
       <div class="pipes" style="--cols:${COLS}">
         <div class="pend src" style="grid-row:${SRC[1] + 1}">O₂</div>
         ${tiles.map((m, i) => {
@@ -195,7 +192,7 @@ export function pipePuzzle(el, ctx, onChange) {
         }).join('')}
         <div class="pend sink ${done ? 'wet' : ''}" style="grid-row:${SINK[1] + 1};grid-column:${COLS + 2}">Kabin</div>
       </div>
-      <p class="pz-status ${done ? 'good' : ''}" aria-live="polite">${done ? 'Basınç testi geçti: hat kesintisiz.' : `Akış ${filled.size} boruya ulaştı.`}</p>`;
+      <p class="pz-status ${done ? 'good' : ''}" aria-live="polite">${done ? 'Hat tamam!' : ''}</p>`;
     el.querySelectorAll('.tile').forEach((b) =>
       b.addEventListener('click', () => { const i = +b.dataset.i; tiles[i] = rot(tiles[i]); draw(i); }));
     if (focusIdx !== undefined) el.querySelector(`.tile[data-i="${focusIdx}"]`)?.focus();
@@ -211,9 +208,8 @@ const LINKS = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 2]];
 export function calibPuzzle(el, ctx, onChange) {
   const v = ctx.calib;
   const T = CALIB_TARGET;
-  const ax = [['pitch', 'Yunuslama (pitch)'], ['yaw', 'Sapma (yaw)'], ['roll', 'Yalpa (roll)']];
+  const ax = [['pitch', 'Yunuslama'], ['yaw', 'Sapma'], ['roll', 'Yalpa']];
   el.innerHTML = `
-    <p class="pz-intro">Kaydırıcılarla Polaris'i nişangâhın merkezine getirin ve takımyıldızını hizalayın.</p>
     <div class="calib">
       <svg class="sky" viewBox="-130 -100 260 200" role="img" aria-label="Yıldız izleyici görüntüsü">
         <rect x="-130" y="-100" width="260" height="200" fill="#050a22"/>
@@ -243,7 +239,7 @@ export function calibPuzzle(el, ctx, onChange) {
     const err = Math.hypot(v.pitch - T.pitch, v.yaw - T.yaw, v.roll - T.roll);
     const ok = ['pitch', 'yaw', 'roll'].every((k) => Math.abs(v[k] - T[k]) <= T.tol);
     status.className = `pz-status ${ok ? 'good' : ''}`;
-    status.textContent = ok ? 'Kilitlendi: yıldız izleyici referansı alındı.' : `Hizalama hatası: ${err.toFixed(1)}°`;
+    status.textContent = ok ? 'Hizalandı!' : `Hata: ${err.toFixed(1)}°`;
     onChange(ok, {});
   };
   el.querySelectorAll('input[type=range]').forEach((inp) =>

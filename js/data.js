@@ -22,9 +22,9 @@ export const RATES = {
 export const LAUNCH_RULES = { minO2: 20, minCapsule: 100 };
 
 export const BOTS = {
-  SPARK: { name: 'SPARK', skill: 'power', skillLabel: 'Elektronik ve güç', battery: 60, max: 60, color: '#ffb547', dock: { x: 690, y: 606 } },
-  PATCH: { name: 'PATCH', skill: 'mech', skillLabel: 'Mekanik ve yaşam destek', battery: 60, max: 60, color: '#5fd4ff', dock: { x: 750, y: 606 } },
-  SCOUT: { name: 'SCOUT', skill: 'scan', skillLabel: 'Tarama, kalibrasyon, doğrulama', battery: 50, max: 50, color: '#c49bff', dock: { x: 810, y: 606 } },
+  SPARK: { name: 'SPARK', skill: 'power', skillLabel: 'Elektrik', battery: 60, max: 60, color: '#ffb547', dock: { x: 690, y: 606 } },
+  PATCH: { name: 'PATCH', skill: 'mech', skillLabel: 'Mekanik', battery: 60, max: 60, color: '#5fd4ff', dock: { x: 750, y: 606 } },
+  SCOUT: { name: 'SCOUT', skill: 'scan', skillLabel: 'Tarama', battery: 50, max: 50, color: '#c49bff', dock: { x: 810, y: 606 } },
 };
 
 export const RECHARGE = { battery: 25, energy: 8, minutes: 15 };
@@ -51,13 +51,7 @@ export const MODULES = {
       ['Yedek batarya', 'devrede', 'warn'],
       ['Lab hattı izolasyon direnci', '0,2 MΩ', 'crit'],
     ],
-    logs: [
-      '22:01 Bus-B akım sıçraması: 340 A',
-      '22:01 F-2 sigortası attı, Bus-B enerjisiz',
-      '22:02 Laboratuvar hattında izolasyon hatası şüphesi',
-      '22:03 Yedek batarya devrede, kapasite 12 kW',
-    ],
-    cause: 'Laboratuvar hattındaki hasarlı kablo kısa devre yaptı ve F-2 sigortasını attırdı. Gerekenler: 1 sigorta, 1 kablo demeti. Laboratuvar hattı kapalı kalmalı.',
+    cause: 'Gereken: 1 sigorta, 1 kablo demeti',
   },
   life: {
     name: 'Yaşam Destek (O₂)', short: 'Yaşam destek', skill: 'mech',
@@ -66,17 +60,10 @@ export const MODULES = {
     puzzle: 'pipes', crew: 'elif', fix: ['fix_leak'],
     sensors: [
       ['Kabin O₂ basıncı', '19,1 kPa ↓', 'crit'],
-      ['Hat basıncı düşüşü', '2,4 kPa / 10 dk', 'crit'],
-      ['V-3 valf konumu', 'AÇIK (komut: KAPALI)', 'warn'],
-      ['CO₂ yıkayıcı', 'normal', 'ok'],
+      ['O₂ contası', 'sızdırıyor', 'crit'],
+      ['V-3 valfi', 'açık kaldı', 'crit'],
     ],
-    logs: [
-      '22:00 O₂ hattında basınç düşüşü başladı',
-      '22:02 V-3 valfi komuta yanıt vermiyor',
-      '22:04 Akustik sensör: 4. bölmede ıslık sesi',
-      '22:05 Tahmini sızıntı: conta bölgesi',
-    ],
-    cause: 'V-3 valfi açık kaldı ve 4. bölmedeki conta çatladı. Gerekenler: 1 valf, 1 O₂ contası. Ardından O₂ hattı yeniden döşenmeli.',
+    cause: 'Gereken: 1 valf, 1 O₂ contası',
   },
   nav: {
     name: 'Yönelim ve Navigasyon', short: 'Yönelim', skill: 'scan',
@@ -85,17 +72,10 @@ export const MODULES = {
     puzzle: 'calib', crew: 'mert', fix: ['fix_nose', 'fix_fin'],
     sensors: [
       ['Yıldız izleyici', 'referans kaybı', 'crit'],
-      ['Jiroskop-2 sapması', '0,8°/dk (limit 0,05)', 'crit'],
+      ['Jiroskop-2 sapması', '0,8°/dk', 'crit'],
       ['IMU sıcaklığı', '71 °C', 'warn'],
-      ['İtici yakıtı', '%84', 'ok'],
     ],
-    logs: [
-      '22:02 Jiroskop-2 sapma limitini aştı',
-      '22:03 Yıldız izleyici kilidi kaybetti',
-      '22:03 Otomatik kalkış izni kilitlendi',
-      '22:04 Yönelim konsolu enerji bekliyor (Bus-B)',
-    ],
-    cause: 'Jiroskop-2 aşırı ısınıp sapıyor. Gereken: 1 jiroskop modülü. Ardından yıldız izleyici yeniden kalibre edilmeli. Konsol Bus-B ile beslendiği için önce güç onarılmalı.',
+    cause: 'Gereken: 1 jiroskop modülü',
   },
 };
 

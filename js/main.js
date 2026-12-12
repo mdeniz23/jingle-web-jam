@@ -4,11 +4,11 @@
 //   solo   : tek bilgisayar. Pencere açıkken simülasyon durur.
 //   host   : görev kontrolü (sunum bilgisayarı). Simülasyonu tek başına bu çalıştırır, durumu herkese yayınlar.
 //   client : odaya katılan bilgisayar. Kendi astronotunu yürütür, kararlarını ev sahibine gönderir.
-import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN, SPAWN_OFFSETS, SCAN, RECHARGE, RATES } from './data.js?v=7';
-import * as E from './engine.js?v=7';
-import { MAP_W, MAP_H, findPath, createPlayer, stepPlayer } from './world.js?v=7';
-import { powerPuzzle, pipePuzzle, calibPuzzle, newPipes, newCircuit, copyCells, powerFlow } from './puzzles.js?v=7';
-import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=7';
+import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN, SPAWN_OFFSETS, SCAN, RECHARGE } from './data.js?v=8';
+import * as E from './engine.js?v=8';
+import { MAP_W, MAP_H, findPath, createPlayer, stepPlayer } from './world.js?v=8';
+import { powerPuzzle, pipePuzzle, calibPuzzle, newPipes, newCircuit, copyCells, powerFlow } from './puzzles.js?v=8';
+import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=8';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -27,7 +27,7 @@ let S, ui, P;
 function freshUi(prev) {
   return {
     started: prev?.started ?? false, paused: false, fast: false, modal: null, ff: 0, ffDone: null, ended: false,
-    drawer: prev?.drawer ?? false, pendingOpen: null, sig: {}, family: new Set(),
+    drawer: prev?.drawer ?? false, pendingOpen: null, sig: {}, family: new Set(), fails: {},
     plans: Object.fromEntries(Object.keys(MODULES).map((k) => [k, { bot: null, parts: {}, puzzleOk: false, lines: null }])),
     cache: { power: { circuit: newCircuit(), loaded: null }, life: { tiles: newPipes() }, nav: { calib: { pitch: 0, yaw: 0, roll: 0 } } },
   };
@@ -49,7 +49,7 @@ function newGame() {
 const stage = $('#stage'), box = $('#stage-box');
 let scale = 1;
 function fit() {
-  const top = $('.top').getBoundingClientRect().height + 14 + 28 + 46;   // üst çubuk, girlanda, boşluk, yardım satırı
+  const top = $('.top').getBoundingClientRect().height + 14 + 28 + 10;   // üst çubuk, girlanda, boşluk
   scale = Math.min((innerWidth - 32) / MAP_W, (innerHeight - top) / MAP_H);
   scale = Math.max(0.3, scale);
   box.style.width = `${MAP_W * scale}px`;
@@ -165,13 +165,13 @@ async function startHost() {
       roster.set(id, role);
       addPlayer(id, role, false);
       session.room.sendTo(id, { t: 'welcome', you: id, role, S, ctl: ctl(), players: posList() });
-      toastAll('Ekip', `${CREW[role].name} istasyona katıldı.`);
+      toastAll('Ekip', `${CREW[role].name} katıldı.`);
     },
     onLeave(id) {
       const role = roster.get(id);
       roster.delete(id);
       removePlayer(id);
-      if (role) toastAll('Ekip', `${CREW[role].name} bağlantıdan düştü.`);
+      if (role) toastAll('Ekip', `${CREW[role].name} ayrıldı.`);
     },
     onMsg(msg, from) {
       const p = players[from];
@@ -209,7 +209,7 @@ async function startClient(code) {
   try {
     session.link = await joinRoom(code, {
       onMsg: clientMsg,
-      onLeave() { toast('Bağlantı', 'Ev sahibiyle bağlantı koptu. Sayfayı yenileyip tekrar katılabilirsiniz.', 'info'); },
+      onLeave() { toast('Bağlantı', 'Koptu. Sayfayı yenileyip tekrar katılın.', 'info'); },
     });
   } catch (e) {
     session.mode = null;
@@ -228,7 +228,6 @@ function clientMsg(msg) {
     for (const q of msg.players) if (q.id !== msg.you) Object.assign(addPlayer(q.id, q.role, false), q);
     P = addPlayer(msg.you, msg.role, true);
     for (const b of ['#btn-pause', '#btn-fast', '#btn-reset']) $(b).hidden = true;
-    toast('Hoş geldin', `${CREW[msg.role].name} olarak istasyondasın. ${ui.started ? 'Görev sürüyor!' : 'Ev sahibi görevi başlatınca süre işlemeye başlar.'}`, 'info');
     renderAll(true);
   }
   if (msg.t === 'state') {
@@ -246,7 +245,7 @@ function clientMsg(msg) {
     for (const id of Object.keys(players)) if (!seen.has(id) && id !== session.me) removePlayer(id);
   }
   if (msg.t === 'toast') toast(msg.title, msg.text, msg.kind);
-  if (msg.t === 'reset') { newGame(); toast('Görev kontrol', 'Görev sıfırlandı. Herkes ortada yeniden başlıyor.', 'info'); }
+  if (msg.t === 'reset') { newGame(); }
 }
 function applyCtl(c) {
   ui.paused = c.paused; ui.fast = c.fast;
@@ -287,7 +286,7 @@ function doAction(kind, a, from) {
     }
   }
   if (kind === 'launch') r = { ok: E.launch(S), errors: ['Kalkış koşulları sağlanmadı.'] };
-  if (kind === 'start' && from === session.me) { ui.started = true; r = { ok: true }; toastAll('Görev kontrol', 'Görev başladı! Süre işliyor.', 'info'); }
+  if (kind === 'start' && from === session.me) { ui.started = true; r = { ok: true }; }
   if (r.ok && who && session.mode === 'host' && !['start', 'launch'].includes(kind) && S.log[0]) S.log[0].text += ` · ${who}`;
   if (!r.ok && from !== session.me && session.mode === 'host')
     session.room.sendTo(from, { t: 'toast', title: 'İşlem reddedildi', text: (r.errors || []).join(' '), kind: 'info' });
@@ -300,7 +299,7 @@ function fastForward(min, done) { ui.ff = min; ui.ffDone = done; }
 
 // ================= giriş ekranı ve lobi =================
 const params = new URLSearchParams(location.search);
-if (params.get('oda')) { $('#join-code').value = cleanCode(params.get('oda')); $('#intro-msg').textContent = 'Davet bağlantısıyla geldiniz: Katıl\'a basın.'; }
+if (params.get('oda')) { $('#join-code').value = cleanCode(params.get('oda')); }
 $('#btn-solo').onclick = () => {
   session.mode = 'solo'; session.me = 'solo';
   $('#intro').hidden = true;
@@ -328,9 +327,6 @@ function openLobby() {
   $('#lobby-code').textContent = session.code;
   $('#lobby-url').textContent = joinUrl();
   $('#btn-begin').hidden = session.mode !== 'host' || ui.started;
-  $('#lobby-note').textContent = (session.mode === 'host'
-    ? (ui.started ? 'Görev sürüyor. Geç katılanlar ortada belirir.' : 'Süre siz başlatınca işlemeye başlar. Geç katılanlar da ortada belirir.')
-    : 'Görevi ev sahibi başlatır.') + ` Bağlantı: ${{ yerel: 'yerel (aynı tarayıcının sekmeleri)', ws: 'yerel sunucu (aynı Wi-Fi\'daki bilgisayarlar)', internet: 'internet (her ağdan bilgisayar ve telefon)' }[session.transport]}.`;
   try {
     const qr = window.qrcode(0, 'M');
     qr.addData(joinUrl()); qr.make();
@@ -364,7 +360,18 @@ function checkFamily() {
   if (!comms) return;
   for (const [k, c] of Object.entries(CREW)) {
     const ok = c.mod === 'verify' ? S.verified : S.modules[c.mod].status === 'fixed';
-    if (ok && !ui.family.has(k)) { ui.family.add(k); toast(`Dünya'dan mesaj · ${c.name}`, c.family); }
+    if (ok && !ui.family.has(k)) { ui.family.add(k); toast(`${c.name}`, c.family); }
+  }
+}
+
+// Olay kaydı ekranda yok: başarısız onarımın nedeni bildirimle gelir.
+function checkFails() {
+  for (const [k, m] of Object.entries(MODULES)) {
+    const n = S.modules[k].failures, seen = ui.fails[k];
+    ui.fails[k] = n;
+    if (seen === undefined || n <= seen) continue;
+    const why = S.log.find((l) => l.level === 'crit' && l.text.startsWith(m.short))?.text.match(/Eksik parça: [^.]*/)?.[0];
+    toast(`${m.short} onarılamadı`, why || '');
   }
 }
 
@@ -477,57 +484,45 @@ function renderModule(k) {
   }
   const head = `
     <h2 id="dlg-title">${m.name}</h2>
-    <p class="sub">Durum: <span class="pill ${st.status}">${E.statusText(st.status)}</span>
-      ${m.deps.length ? ` · Bağımlılık: ${m.deps.map((d) => MODULES[d].short).join(', ')}` : ''}
-      ${st.failures ? ` · Başarısız deneme: ${st.failures}` : ''}</p>`;
+    <p class="sub"><span class="pill ${st.status}">${E.statusText(st.status)}</span></p>`;
   const diag = `
     <div>
-      <h3>Sensörler</h3>
       <table class="sens"><tbody>${m.sensors.map(([n, v, c]) => `<tr><td>${n}</td><td class="${c}">${v}</td></tr>`).join('')}</tbody></table>
-      <h3>Kayıtlar</h3>
-      <ul class="logs">${m.logs.map((l) => `<li>${l}</li>`).join('')}</ul>
-      <h3>Teşhis</h3>
       ${st.scanned
-        ? `<p class="cause"><b>SCOUT raporu:</b> ${m.cause}</p>`
-        : S.scanning === k ? '<p class="note">SCOUT tarıyor…</p>'
-        : `<p class="note">Kayıtlardan kök nedeni kendiniz çıkarabilir ya da SCOUT ile tarayabilirsiniz.</p>
-           <div class="actions"><button class="ghost-btn" id="do-scan" ${scanChk.ok ? '' : 'disabled'}>SCOUT ile tara · ${SCAN.minutes} dk · ${SCAN.battery} birim</button></div>
-           ${scanChk.ok ? '' : list(scanChk.errors, 'errs')}`}
+        ? `<p class="cause">${m.cause}</p>`
+        : `<div class="actions"><button class="ghost-btn" id="do-scan" ${scanChk.ok && S.scanning !== k ? '' : 'disabled'}>${S.scanning === k ? 'Taranıyor…' : `Tara · ${SCAN.minutes} dk`}</button></div>`}
     </div>`;
   let planHtml;
   if (st.status === 'repairing' && busyBot) {
     const t = busyBot[1].task;
-    planHtml = `<div><h3>Onarım sürüyor</h3><p>${busyBot[0]} çalışıyor: <b>${Math.ceil(t.left)} dk</b> kaldı (toplam ${t.total} dk).</p>
-      <p class="note">Bu sürede diğer modüllere geçebilirsiniz.</p></div>`;
+    planHtml = `<div><p>${busyBot[0]} · <b id="left-min">${Math.ceil(t.left)} dk</b></p></div>`;
   } else if (st.status === 'fixed') {
-    planHtml = `<div><h3>Onarıldı</h3>
-      <p>${k === 'power' ? 'Devreyi yeniden döşeyebilirsiniz (5 dk): örneğin iletişim yerine Noel ışıkları.' : 'Bu sistem nominal çalışıyor.'}</p>
-      ${k === 'power' ? '<div id="pz"></div><div class="actions"><button class="primary" id="apply-lines">Yapılandırmayı uygula · 5 dk</button></div>' : ''}</div>`;
+    planHtml = `<div>
+      ${k === 'power' ? '<div id="pz"></div><div class="actions"><button class="primary" id="apply-lines">Uygula · 5 dk</button></div>' : ''}</div>`;
   } else if (m.auto) {
     planHtml = '<div><div id="pz"></div><div id="sum"></div></div>';
   } else {
     planHtml = `<div>
-      <h3>1 · Robot</h3>
+      <h3>Robot</h3>
       <div class="botpick">${Object.entries(BOTS).map(([bk, b]) => {
         const bs = S.bots[bk];
         return `<button data-bot="${bk}" style="--c:${b.color}" aria-pressed="${plan.bot === bk}">
-          <b>${bk}</b>${b.skillLabel}<br>${Math.floor(bs.battery)}/${b.max} birim${bs.task ? ' · görevde' : ''}</button>`;
+          <b>${bk}</b>${b.skillLabel}<br>${bs.task ? 'görevde' : `${Math.floor(bs.battery)}/${b.max}`}</button>`;
       }).join('')}</div>
-      <h3>2 · Yedek parçalar</h3>
+      <h3>Parçalar</h3>
       <div class="parts">${Object.entries(STOCK).map(([pk, p]) => `
         <label class="${S.stock[pk] ? '' : 'zero'}"><input type="checkbox" data-part="${pk}" ${plan.parts[pk] ? 'checked' : ''} ${S.stock[pk] ? '' : 'disabled'}>
         ${p.label} <small>(${S.stock[pk]})</small></label>`).join('')}</div>
-      <h3>3 · Onarım prosedürü</h3>
       <div id="pz"></div>
       <div class="summary" id="sum"></div>
     </div>`;
   }
-  body.innerHTML = head + (m.auto
+  body.innerHTML = head + (m.auto || st.status !== 'broken'
     ? `<div class="solo-task">${planHtml}</div>`
     : `<div class="cols">${diag}${planHtml}</div>`);
 
   $('#do-scan')?.addEventListener('click', () => {
-    $('#do-scan').disabled = true; $('#do-scan').textContent = 'SCOUT tarıyor…';
+    $('#do-scan').disabled = true; $('#do-scan').textContent = 'Taranıyor…';
     act('scan', { mod: k });
   });
   const pz = $('#pz');
@@ -561,7 +556,6 @@ function updateSummary(k) {
   const full = { ...plan, lines: plan.lines || S.lines };
   if (k === 'power') full.cells = copyCells(ui.cache.power.circuit.cells);
   const chk = E.checkRepair(S, k, full);
-  const parts = Object.keys(plan.parts).filter((p) => plan.parts[p]).map((p) => STOCK[p].label).join(', ') || 'seçilmedi';
   const start = () => {
     const r = act('repair', { mod: k, plan: full });
     if (!r.ok) return;
@@ -573,37 +567,28 @@ function updateSummary(k) {
     // bulmacanın kendi uyarısı kartın altında yazıyor; burada yalnızca diğer engeller gösterilir
     const other = chk.errors.filter((x) => !E.checkLines(full.lines).includes(x));
     el.innerHTML = `
-      ${list(other, 'errs')}
+      ${list(other.slice(0, 1), 'errs')}
       <div class="actions"><button class="primary" id="go" ${chk.ok ? '' : 'disabled'}>Görevi başlat</button>
-      <span class="note">${plan.bot} onarır · ${m.minutes} dk</span></div>`;
+      <span class="note">${m.minutes} dk</span></div>`;
     $('#go').onclick = start;
     return;
   }
   el.innerHTML = `
-    <div class="row"><span>Süre <b>${m.minutes} dk</b></span><span>Batarya <b>${m.battery} birim</b></span><span>Parçalar <b>${parts}</b></span><span>Bitiş <b>${E.utc(S.t + m.minutes)} UTC</b></span></div>
-    ${list(chk.errors, 'errs')}${list(chk.warnings, 'warns')}
+    ${list(chk.errors.slice(0, 1), 'errs')}
     <div class="actions"><button class="primary" id="go" ${chk.ok ? '' : 'disabled'}>Görevi başlat</button>
-    <span class="note">${chk.ok ? 'Plan geçerli. Onay sizde.' : 'Plan henüz geçerli değil.'}</span></div>`;
+    <span class="note">${m.minutes} dk</span></div>`;
   $('#go').onclick = start;
 }
 function renderRocket() {
   const checks = E.launchChecks(S);
   const vchk = E.checkVerify(S);
   const ok = E.canLaunch(S);
-  body.innerHTML = `<h2 id="dlg-title">Dönüş kapsülü · kalkış izni</h2>
-    <p class="sub">Kalkış en geç 04:00 UTC'de olmalı. Varış = kalkış + ${SIM.TRAVEL_MIN} dk.</p>
-    <div class="cols"><div>
-      <h3>Kalkış koşulları</h3>
-      <ul class="checks">${checks.map((c) => `<li class="${c.ok ? 'ok' : ''}"><span>${c.label}</span><em>${c.detail}</em></li>`).join('')}</ul>
-    </div><div>
-      <h3>SCOUT son doğrulama</h3>
-      <p class="note">${ROCKET.verify.minutes} dk · ${ROCKET.verify.battery} birim. Üç modül de onarıldıktan sonra yapılabilir.</p>
-      <div class="actions"><button class="ghost-btn" id="do-verify" ${vchk.ok ? '' : 'disabled'}>Doğrulamayı başlat</button></div>
-      ${vchk.ok || S.verified ? '' : list(vchk.errors, 'errs')}
-      <h3>Kalkış</h3>
-      <p>${ok ? `Şimdi kalkarsanız varış <b>${E.utc(S.t + SIM.TRAVEL_MIN)} UTC</b>.` : 'Tüm koşullar yeşil olunca kalkış izni açılır.'}</p>
-      <div class="actions"><button class="primary go" id="do-launch" ${ok ? '' : 'disabled'}>Kalkış iznini ver</button></div>
-    </div></div>`;
+  const why = E.allFixed(S) && !S.verified && !S.verifying ? vchk.errors.slice(0, 1) : [];
+  body.innerHTML = `<h2 id="dlg-title">Dönüş kapsülü</h2>
+    <ul class="checks slim">${checks.map((c) => `<li class="${c.ok ? 'ok' : ''}"><span>${c.label}</span><em>${c.detail}</em></li>`).join('')}</ul>
+    ${list(why, 'errs')}
+    <div class="actions"><button class="ghost-btn" id="do-verify" ${vchk.ok ? '' : 'disabled'}>Son kontrol · ${ROCKET.verify.minutes} dk</button>
+    <button class="primary go" id="do-launch" ${ok ? '' : 'disabled'}>Kalkış</button></div>`;
   $('#do-verify').onclick = () => act('verify');
   $('#do-launch').onclick = () => act('launch');
 }
@@ -629,24 +614,21 @@ function setIfChanged(id, html) {
   ui.sig[id] = html;
   $(id).innerHTML = html;
 }
-function meter(id, val, label) {
+function meter(id, val) {
   const el = $(id);
   el.querySelector('i').style.width = `${Math.max(0, Math.min(100, val))}%`;
   el.querySelector('b').textContent = `%${val.toFixed(val < 10 ? 1 : 0)}`;
-  el.querySelector('small').textContent = label;
   el.classList.toggle('crit', val < 20);
   el.classList.toggle('warn', val >= 20 && val < 40);
 }
 function renderHUD() {
   if (!S) return;
-  $('#utc').textContent = E.utc(S.t);
   const left = E.remaining(S);
   $('#left').textContent = E.hm(left);
   $('#left').classList.toggle('warn', left < 60);
-  const o2r = E.o2Rate(S), enr = E.energyRate(S);
-  meter('#m-o2', S.o2, S.modules.life.status === 'fixed' ? 'stabil' : `tükenme ~${E.utc(S.t + S.o2 / o2r)}`);
-  meter('#m-en', S.energy, enr > 0 ? `tükenme ~${E.utc(S.t + S.energy / enr)}` : 'güneş şarj ediyor');
-  meter('#m-cap', S.capsule, S.modules.power.status !== 'fixed' ? 'güç bekleniyor' : !S.lines.capsule ? 'hat kapalı!' : S.capsule >= 100 ? 'dolu' : `+${RATES.capsuleCharge}%/dk`);
+  meter('#m-o2', S.o2);
+  meter('#m-en', S.energy);
+  meter('#m-cap', S.capsule);
   const n = E.nova(S);
   $('#nova-text').textContent = n.text;
   $('#nova-go').hidden = !n.target;
@@ -656,20 +638,13 @@ function renderHUD() {
 
   if (ui.drawer) {
     setIfChanged('#checks', checks.map((c) => `<li class="${c.ok ? 'ok' : ''}"><span>${c.label}</span><em>${c.detail}</em></li>`).join(''));
-    setIfChanged('#mod-list', Object.entries(MODULES).map(([k, m]) => {
-      const st = S.modules[k];
-      const b = Object.entries(S.bots).find(([, x]) => x.task && x.task.target === k);
-      const sub = st.status === 'repairing' && b ? `${b[0]} çalışıyor · ${Math.ceil(b[1].task.left)} dk` :
-        st.status === 'fixed' ? 'nominal' : m.deps.some((d) => S.modules[d].status !== 'fixed') ? `${m.deps.map((d) => MODULES[d].short).join(', ')} onarımını bekliyor` : (m.auto ? 'onarım bekliyor' : st.scanned ? 'teşhis edildi' : 'teşhis bekliyor');
-      return `<li><span>${m.name}</span><span class="pill ${st.status}">${E.statusText(st.status)}</span><small>${sub}</small></li>`;
-    }).join(''));
     const botHtml = Object.entries(BOTS).map(([k, b]) => {
       const s = S.bots[k], t = s.task;
-      const what = !t ? 'boşta' : t.kind === 'recharge' ? `şarjda · ${Math.ceil(t.left)} dk` : t.kind === 'verify' ? `doğrulama · ${Math.ceil(t.left)} dk` : `${MODULES[t.target].short} · ${Math.ceil(t.left)} dk`;
+      const what = !t ? '' : t.kind === 'recharge' ? `şarjda · ${Math.ceil(t.left)} dk` : t.kind === 'verify' ? `doğrulama · ${Math.ceil(t.left)} dk` : `${MODULES[t.target].short} · ${Math.ceil(t.left)} dk`;
       const rc = E.checkRecharge(S, k);
       return `<li style="--c:${b.color}"><span class="dot"></span><b>${k}</b><div class="bb"><i style="width:${(s.battery / b.max) * 100}%"></i></div>
         <button data-rc="${k}" ${rc.ok ? '' : 'disabled'} title="+${RECHARGE.battery} birim, −%${RECHARGE.energy} enerji, ${RECHARGE.minutes} dk">Şarj</button>
-        <small>${Math.floor(s.battery)}/${b.max} · ${what}</small></li>`;
+        ${what ? `<small>${what}</small>` : ''}</li>`;
     }).join('');
     if (ui.sig.bots !== botHtml) {
       ui.sig.bots = botHtml;
@@ -677,7 +652,6 @@ function renderHUD() {
       $('#bot-list').querySelectorAll('[data-rc]').forEach((b) => (b.onclick = () => act('recharge', { bot: b.dataset.rc })));
     }
     setIfChanged('#stock', Object.entries(STOCK).map(([k, p]) => `<span class="${S.stock[k] ? '' : 'zero'}">${p.label} × ${S.stock[k]}</span>`).join(''));
-    setIfChanged('#log', S.log.slice(0, 40).map((l) => `<li class="${l.level}"><time>${E.utc(l.t)}</time>${esc(l.text)}</li>`).join(''));
   }
 
   for (const [k, m] of Object.entries(MODULES)) {
@@ -685,18 +659,22 @@ function renderHUD() {
     $(`#z-${k}`).className = `zone ${st}`;
     const b = Object.entries(S.bots).find(([, x]) => x.task && x.task.target === k);
     const pct = b ? (1 - b[1].task.left / b[1].task.total) * 100 : 0;
-    setIfChanged(`#t-${k}`, `${m.short} · ${E.statusText(st)}${b ? `<span class="pb"><i style="width:${pct.toFixed(0)}%"></i></span>` : ''}`);
+    setIfChanged(`#t-${k}`, `${m.short}<span class="sr"> · ${E.statusText(st)}</span>${b ? `<span class="pb"><i style="width:${pct.toFixed(0)}%"></i></span>` : ''}`);
     $(`#t-${k}`).className = `tag ${st}`;
     for (const p of m.fix) showPatch(p, st === 'fixed');
   }
   const rs = S.verified ? 'fixed' : E.allFixed(S) ? 'repairing' : 'broken';
   $('#z-rocket').className = `zone round ${rs}`;
   $('#t-rocket').className = `tag ${rs}`;
-  setIfChanged('#t-rocket', S.verified ? (E.canLaunch(S) ? 'Kapsül · kalkışa hazır' : `Kapsül · şarj %${Math.floor(S.capsule)}`) : 'Kapsül · kalkış kilitli');
+  setIfChanged('#t-rocket', `Kapsül<span class="sr"> · ${E.canLaunch(S) ? 'kalkışa hazır' : 'kalkış kilitli'}</span>`);
   showPatch('fix_light', S.verified);
   $('#lights').classList.toggle('on', S.modules.power.status === 'fixed' && S.lines.lights);
   syncBots();
   checkFamily();
+  checkFails();
+
+  const job = ui.modal?.type === 'mod' && Object.values(S.bots).find((b) => b.task?.target === ui.modal.key);
+  if (job && $('#left-min')) $('#left-min').textContent = `${Math.ceil(job.task.left)} dk`;
 
   // açık pencere: durum değişince yeniden çiz (bulmaca ilerlemesi ve seçimler korunur)
   if (ui.modal) {
@@ -732,7 +710,7 @@ function updatePrompt() {
   }
   if (!t) { promptEl.hidden = true; return; }
   promptEl.hidden = false;
-  promptEl.textContent = `E · ${t.type === 'mod' ? `${MODULES[t.key].short} modülünü aç` : 'Kapsülü incele'}`;
+  promptEl.textContent = 'E';
   promptEl.style.left = `${P.x}px`;
   promptEl.style.top = `${P.y - 112}px`;
 }
@@ -757,22 +735,17 @@ function showEnd(win) {
   ui.ended = true;
   const sc = E.score(S);
   const reason = { o2: 'O₂ rezervi tükendi.', energy: 'İstasyon enerjisi tükendi.', time: 'Kalkış penceresi 04:00 UTC\'de kapandı.' }[S.failed];
-  const crew = Object.values(players).map((p) => CREW[p.role].name).join(', ');
-  const again = session.mode === 'client' ? '<span class="note">Yeni görevi ev sahibi başlatır.</span>' : `<button class="primary" id="again">${win ? 'Yeniden oyna' : 'Yeniden dene'}</button>`;
+  const again = session.mode === 'client' ? '' : `<button class="primary" id="again">${win ? 'Yeniden oyna' : 'Yeniden dene'}</button>`;
   $('#end-body').innerHTML = win ? `
-    <p class="date">Kalkış ${E.utc(S.t)} UTC · varış ${E.utc(S.t + SIM.TRAVEL_MIN)} UTC</p>
     <h2>Mürettebat Noel sabahı evde!</h2>
-    <p>Aurora-26 dönüş kapsülü güvenle ayrıldı${session.mode === 'solo' ? '' : `; görev ekibi: ${esc(crew)}`}. Kapı zili çaldığında ağaçların altındaki hediyeler hâlâ açılmamıştı.</p>
-    <div class="stats"><div><b>${E.hm(sc.timeLeft)}</b><span>pencerede kalan</span></div><div><b>%${S.o2.toFixed(0)}</b><span>O₂ rezervi</span></div>
-    <div><b>${sc.used}</b><span>harcanan batarya</span></div><div><b>${sc.pts}</b><span>görev puanı</span></div></div>
+    <div class="stats"><div><b>${E.hm(sc.timeLeft)}</b><span>kalan süre</span></div><div><b>%${S.o2.toFixed(0)}</b><span>O₂</span></div>
+    <div><b>${sc.used}</b><span>batarya</span></div><div><b>${sc.pts}</b><span>puan</span></div></div>
     <div class="msgs">${Object.values(CREW).map((c) => `<p><b>${c.name}:</b> ${c.family}</p>`).join('')}</div>
-    <div class="actions">${again}<span class="note">Hatalı onarım: ${S.wrong}</span></div>` : `
-    <p class="date">${E.utc(S.t)} UTC</p>
+    <div class="actions">${again}</div>` : `
     <h2>Görev başarısız</h2>
-    <p>${reason} ${esc(S.log[0]?.text || '')}</p>
+    <p>${reason}</p>
     <div class="stats"><div><b>${Object.values(S.modules).filter((m) => m.status === 'fixed').length}/3</b><span>onarılan modül</span></div>
     <div><b>%${S.o2.toFixed(0)}</b><span>O₂</span></div><div><b>%${S.energy.toFixed(0)}</b><span>enerji</span></div><div><b>${S.wrong}</b><span>hatalı onarım</span></div></div>
-    <p class="note">İpucu: NOVA'nın öncelik sırasına bakın; botları paralel çalıştırmak zaman kazandırır.</p>
     <div class="actions">${again}</div>`;
   $('#end').hidden = false;
   const btn = $('#again');
@@ -845,10 +818,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-detect().then((i) => {
-  const t = { ws: 'Yerel sunucu bulundu: aynı Wi-Fi\'daki bilgisayarlar bağlanabilir.', internet: 'İnternet üzerinden bağlanılır: farklı ağlardaki bilgisayarlar ve telefonlar katılabilir.', yerel: 'Test modu: yalnız bu tarayıcının sekmeleri bağlanır.' }[i.transport];
-  if (!$('#intro-msg').textContent) $('#intro-msg').textContent = t;
-});
+detect();
 newGame();
 fit();
 renderAll(true);

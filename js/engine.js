@@ -1,5 +1,5 @@
 // Simülasyon motoru: arayüzden bağımsız, saf durum + kurallar.
-import { SIM, START, RATES, BOTS, STOCK, MODULES, POWER_LINES, POWER_CAP, RECHARGE, SCAN, ROCKET, LAUNCH_RULES } from './data.js?v=7';
+import { SIM, START, RATES, BOTS, STOCK, MODULES, POWER_LINES, POWER_CAP, RECHARGE, SCAN, ROCKET, LAUNCH_RULES } from './data.js?v=8';
 
 export function createState() {
   const bots = {};
@@ -27,12 +27,6 @@ export const hm = (min) => {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 };
 
-// süre: 293 → "4 sa 53 dk"
-export const dur = (min) => {
-  const m = Math.max(0, Math.round(min));
-  return m >= 60 ? `${Math.floor(m / 60)} sa ${m % 60} dk` : `${m} dk`;
-};
-
 export function log(s, text, level = 'info') {
   s.log.unshift({ t: s.t, text, level });
   if (s.log.length > 60) s.log.pop();
@@ -42,11 +36,6 @@ export const o2Rate = (s) => (s.modules.life.status === 'fixed' ? RATES.o2Normal
 export const energyRate = (s) => (s.modules.power.status === 'fixed' ? RATES.energySolar : RATES.energyBackup);
 export const lineLoad = (lines) => POWER_LINES.reduce((a, l) => a + (lines[l.id] ? l.kw : 0), 0);
 export const remaining = (s) => SIM.TOTAL_MIN - s.t;
-
-// Bir kaynağın bu hızla ne zaman biteceği (sim dakikası olarak), bitmiyorsa null
-export function depletion(value, rate) {
-  return rate > 0 ? value / rate : null;
-}
 
 // ---------- zaman ilerletme ----------
 export function advance(s, minutes) {
@@ -147,18 +136,18 @@ export function checkRepair(s, modKey, plan) {
   if (st.status === 'repairing') errors.push('Bu modülde zaten bir onarım sürüyor.');
   for (const d of mod.deps)
     if (s.modules[d].status !== 'fixed')
-      errors.push(`Bağımlılık: önce ${MODULES[d].name} onarılmalı (konsol enerjisiz).`);
-  if (!plan.bot) errors.push('Bir robot seçin.');
+      errors.push(`Önce ${MODULES[d].short} onarılmalı.`);
+  if (!plan.bot) errors.push('Robot seçin.');
   else {
     const bot = BOTS[plan.bot];
     if (bot.skill !== mod.skill)
-      errors.push(`${plan.bot} bu işi yapamaz: uzmanlığı "${bot.skillLabel}".`);
+      errors.push(`${plan.bot} bu işi yapamaz.`);
     if (!botFree(s, plan.bot)) errors.push(`${plan.bot} şu an başka bir görevde.`);
     if (s.bots[plan.bot].battery < mod.battery)
-      errors.push(`${plan.bot} bataryası yetersiz: ${Math.floor(s.bots[plan.bot].battery)} / ${mod.battery} gerekli. Şarj edin.`);
+      errors.push(`${plan.bot} bataryası yetersiz, şarj edin.`);
   }
   const chosen = Object.keys(plan.parts).filter((p) => plan.parts[p]);
-  if (!chosen.length) errors.push('Onarım için en az bir yedek parça seçin.');
+  if (!chosen.length) errors.push('Parça seçin.');
   for (const p of chosen) if (s.stock[p] < 1) errors.push(`Stokta ${STOCK[p].label} kalmadı.`);
   if (modKey === 'power') errors.push(...checkLines(plan.lines));
   else if (!plan.puzzleOk) errors.push(PUZZLE_MSG[mod.puzzle]);
@@ -170,8 +159,8 @@ export function checkRepair(s, modKey, plan) {
 }
 
 const PUZZLE_MSG = {
-  pipes: 'O₂ hattını tanktan kabine kesintisiz bağlayın.',
-  calib: 'Yıldız izleyiciyi Polaris referansına hizalayın (±2°).',
+  pipes: 'O₂ hattını kabine bağlayın.',
+  calib: 'Yıldızı merkeze hizalayın.',
 };
 
 export function startRepair(s, modKey, plan) {
@@ -245,13 +234,13 @@ export function verify(s) {
 
 export function launchChecks(s) {
   return [
-    { label: 'Güç dağıtımı', ok: s.modules.power.status === 'fixed', detail: statusText(s.modules.power.status) },
+    { label: 'Güç', ok: s.modules.power.status === 'fixed', detail: statusText(s.modules.power.status) },
     { label: 'Yaşam destek', ok: s.modules.life.status === 'fixed', detail: statusText(s.modules.life.status) },
-    { label: 'Yönelim sistemi', ok: s.modules.nav.status === 'fixed', detail: statusText(s.modules.nav.status) },
-    { label: 'SCOUT son doğrulama', ok: s.verified, detail: s.verified ? 'tamam' : s.verifying ? 'sürüyor' : 'bekliyor' },
+    { label: 'Yönelim', ok: s.modules.nav.status === 'fixed', detail: statusText(s.modules.nav.status) },
+    { label: 'Son kontrol', ok: s.verified, detail: s.verified ? 'tamam' : s.verifying ? 'sürüyor' : 'bekliyor' },
     { label: `Kapsül şarjı %${LAUNCH_RULES.minCapsule}`, ok: s.capsule >= LAUNCH_RULES.minCapsule, detail: `%${Math.floor(s.capsule)}` },
-    { label: `O₂ rezervi ≥ %${LAUNCH_RULES.minO2}`, ok: s.o2 >= LAUNCH_RULES.minO2, detail: `%${s.o2.toFixed(1)}` },
-    { label: 'Kalkış penceresi açık', ok: s.t < SIM.TOTAL_MIN, detail: `${hm(remaining(s))} kaldı` },
+    { label: `O₂ ≥ %${LAUNCH_RULES.minO2}`, ok: s.o2 >= LAUNCH_RULES.minO2, detail: `%${s.o2.toFixed(1)}` },
+    { label: 'Süre', ok: s.t < SIM.TOTAL_MIN, detail: hm(remaining(s)) },
   ];
 }
 export const canLaunch = (s) => launchChecks(s).every((c) => c.ok);
@@ -276,38 +265,15 @@ export function score(s) {
 
 // ---------- NOVA: açıklanabilir öneri ----------
 export function nova(s) {
-  if (s.failed) return { text: 'Görev başarısız oldu. Sıfırlayıp farklı bir öncelik sırası deneyin.', target: null };
-  if (s.launched) return { text: 'Kapsül yolda. Mutlu Noeller!', target: null };
-  const o2Left = depletion(s.o2, o2Rate(s));
-  const enLeft = depletion(s.energy, energyRate(s));
-  const rem = remaining(s);
+  if (s.failed || s.launched) return { text: '', target: null };
   const m = s.modules;
-  const busy = (k) => Object.entries(s.bots).find(([, b]) => b.task && b.task.target === k);
-
-  if (m.power.status === 'broken' && !busy('power')) {
-    return {
-      target: 'power',
-      text: `Önerim: önce güç. Yedek batarya bu hızla ${dur(enLeft)} sonra biter. Yönelim konsolu ve kapsül şarjı Bus-B'ye bağlı. SPARK uygun (${Math.floor(s.bots.SPARK.battery)} birim). Lab hattındaki düşük izolasyon direncine dikkat.`,
-    };
-  }
-  if (m.life.status === 'broken' && !busy('life')) {
-    const urgent = o2Left !== null && o2Left < rem;
-    return {
-      target: 'life',
-      text: `${urgent ? 'Acil: ' : ''}O₂ bu hızla ${dur(o2Left)} sonra biter${urgent ? ', kalkış penceresinden önce' : ''}. PATCH'i yaşam destek modülüne gönderin. Stokta tek conta var, parçaları kayıtlara göre seçin.`,
-    };
-  }
-  if (m.nav.status === 'broken' && !busy('nav')) {
-    if (m.power.status !== 'fixed')
-      return { target: 'nav', text: 'Yönelim konsolu enerji bekliyor. Güç onarımı bitince SCOUT ile jiroskopu değiştirip kalibre edin.' };
-    return { target: 'nav', text: `Güç geldi. SCOUT'u yönelim modülüne gönderin: jiroskop değişimi + Polaris kalibrasyonu (${MODULES.nav.minutes} dk).` };
-  }
-  if (!allFixed(s)) {
-    const running = Object.entries(s.bots).filter(([, b]) => b.task).map(([k, b]) => `${k} ${Math.ceil(b.task.left)} dk`);
-    return { target: null, text: `Onarımlar sürüyor (${running.join(', ')}). Beklerken ekipten mesajları okuyabilir veya ⏩ ile zamanı hızlandırabilirsiniz.` };
-  }
-  if (!s.lines.capsule) return { target: 'power', text: 'Kapsül şarj hattı kapalı! Güç modülünden hattı açmadan kapsül şarj olmaz.' };
-  if (!s.verified) return { target: 'rocket', text: s.verifying ? 'SCOUT kapsülü doğruluyor…' : 'Tüm modüller onarıldı. Kapsülün yanına gidip SCOUT ile son doğrulamayı başlatın.' };
-  if (s.capsule < 100) return { target: 'rocket', text: `Kapsül şarjı %${Math.floor(s.capsule)}. Yaklaşık ${Math.ceil((100 - s.capsule) / RATES.capsuleCharge)} dk sonra tam dolacak.` };
-  return { target: 'rocket', text: 'Tüm koşullar sağlandı. Kapsüle gidin ve kalkış iznini verin!' };
+  if (m.power.status === 'broken') return { target: 'power', text: 'Önce gücü onar.' };
+  if (m.life.status === 'broken') return { target: 'life', text: 'O₂ sızıyor, yaşam desteği onar.' };
+  if (m.nav.status === 'broken')
+    return m.power.status === 'fixed' ? { target: 'nav', text: 'Yönelimi onar.' } : { target: null, text: 'Yönelim için güç bekleniyor.' };
+  if (!allFixed(s)) return { target: null, text: 'Onarım sürüyor.' };
+  if (!s.lines.capsule) return { target: 'power', text: 'Kapsül hattını aç.' };
+  if (!s.verified) return { target: s.verifying ? null : 'rocket', text: s.verifying ? 'Son kontrol sürüyor.' : 'Son kontrolü başlat.' };
+  if (!canLaunch(s)) return { target: null, text: 'Kapsül şarj oluyor.' };
+  return { target: 'rocket', text: 'Kalkışa hazır!' };
 }
