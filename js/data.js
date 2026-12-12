@@ -103,10 +103,10 @@ export const ROLE_ORDER = ['ada', 'deniz', 'elif', 'mert'];
 export const SPAWN = { x: 580, y: 372 };
 
 // ---------------- Uzun görev ----------------
-// rate: gerçek 1 saniyede geçen simülasyon dakikası
+export const MISSION_MINUTES = [9, 7, 6, 5]; // Başlangıçta 1–4 oyuncu
 export const MODES = {
-  long: { label: 'Uzun', note: 'Uzay yürüyüşü, ani arızalar ve güneş fırtınası', rate: 0.5 },
-  short: { label: 'Kısa', note: 'Depo, üç onarım, Java ve son kontrol', rate: 1 },
+  long: { label: 'Uzun', note: 'Uzay yürüyüşü, ani arızalar ve güneş fırtınası' },
+  short: { label: 'Kısa', note: 'Depo, üç onarım, Java ve son kontrol' },
 };
 
 // Uzay yürüyüşü: güç onarılınca hava kilidi açılır. Oksijen hortumu takılır, istasyonun dış gövdesi onarılır.

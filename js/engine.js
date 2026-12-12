@@ -1,6 +1,6 @@
 // Simülasyon motoru: arayüzden bağımsız, saf durum + kurallar.
 import { SIM, START, RATES, STOCK, MODULES, POWER_LINES, POWER_CAP, LAUNCH_RULES,
-  MODES, OUTSIDE, CLAMPS, SWITCHES, HOLD, COUNTDOWN, EVENTS, EVENT_SPOTS, STORM } from './data.js?v=34';
+  MISSION_MINUTES, OUTSIDE, CLAMPS, SWITCHES, HOLD, COUNTDOWN, EVENTS, EVENT_SPOTS, STORM } from './data.js?v=36';
 
 // Buz çözme ve dolum. Yalnızca tüplerin durumu onarım planıyla paylaşılır.
 export const bands = [[60, 84], [69, 90], [56, 74]];
@@ -114,24 +114,32 @@ export const extraParts = (s, key, player) => s.modules[key].hit ? [] : bagOf(s,
   .filter(part => !MODULES[key].needs[part]);
 export const depotComplete = s => s.depot.found.length === Object.keys(STOCK).length;
 
-export function createState(mode = 'short') {
+// Kilitlenen hız korunur. Sonraki katılımlar yalnızca canlı ekip sayısını değiştirir.
+export function setMissionTime(s, crew) {
+  s.crew = Math.max(1, Math.min(MISSION_MINUTES.length, crew));
+  s.rate = SIM.TOTAL_MIN / (60 * MISSION_MINUTES[s.crew - 1]);
+}
+
+export function createState(mode = 'short', crew = 1) {
   const stock = {};
   for (const k of Object.keys(STOCK)) stock[k] = 0;
   const modules = {};
   for (const k of Object.keys(MODULES)) modules[k] = { status: 'broken', failures: 0 };
-  return {
+  const state = {
     t: 0, o2: START.o2, energy: START.energy, capsule: START.capsule,
     consoleDone: false, checks: [], stock, bags: {}, modules, depot: newDepot(),
     lines: { life: true, nav: true, capsule: true, lab: true, comms: false, lights: false },
     circuit: null, // güç kartına takılı parçalar (herkes aynı devreyi görür)
     verified: false, verifying: false, launched: false, failed: null,
     wrong: 0, log: [],
-    mode, rate: MODES[mode].rate, crew: 1,
+    mode,
     airlock: false, outside: Object.fromEntries(Object.keys(OUTSIDE).map(k => [k, false])),
     clamps: CLAMPS.map(() => 0), clamped: false, switches: SWITCHES.map(() => 0), countdown: null,
     events: [], nextEvent: 25, eventSeq: 0, solved: 0, missed: 0,
     storm: null, stormDone: false,
   };
+  setMissionTime(state, crew);
+  return state;
 }
 
 export const utc = (t) => {

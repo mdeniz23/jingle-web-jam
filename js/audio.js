@@ -10,7 +10,7 @@ const melody = [
 const hz = n => 440 * 2 ** ((n-69)/12);
 export function soundtrack(button, home) {
   const Context = window.AudioContext || window.webkitAudioContext;
-  if (!Context) { home.hidden = button.hidden = true; return () => {}; }
+  if (!Context) { home.hidden = button.hidden = true; return { updateAudio() {}, footstep() {} }; }
   let ctx, master, noise, next = 0, step = 0, mode = '', last = null;
   let muted = false;
   try { muted = window.localStorage.getItem('aurora-muted') === '1'; } catch {}
@@ -94,7 +94,15 @@ export function soundtrack(button, home) {
       queueMicrotask(()=>chime(b.classList.contains('ok')?[65,77]:[48,43]));
     } else chime([76],.08,.06);
   },true);
-  return (s,ui,p,done,clock)=>{
+  function footstep(surface) {
+    if (!ctx || muted || document.hidden || mode === 'pause') return;
+    const at = ctx.currentTime, snow = surface === 'snow';
+    const pitch = (surface === 'depot' ? 47 : 52) + Math.random()*3;
+    tone(pitch, at, .11, snow ? .065 : .115, 'triangle', pitch-14);
+    tone(snow ? 86 : 75, at, snow ? .17 : .07, snow ? .095 : .055, 'noise');
+    if (!snow) tone(pitch+22, at+.018, .065, .024, 'sine', pitch+19);
+  }
+  function updateAudio(s,ui,p,done,clock) {
     const count=s.countdown==null ? null : Math.ceil(s.countdown/s.rate);
     const modeNow = ui.paused ? 'pause' : s.launched ? 'win' : s.failed ? 'lost' :
       !ui.started ? 'home' : clock.urgent ? (clock.seconds<=15 ? 'critical' : 'final') : s.storm || count!==null || s.events.length ? 'alert' : p?.room;
@@ -117,5 +125,6 @@ export function soundtrack(button, home) {
       else if (ui.modal && ui.modal!==last.modal) chime([62,69],.19);
     }
     last={done,count,seconds:clock.seconds,room:p?.room,events:s.events.length,missed:s.missed,modal:ui.modal};
-  };
+  }
+  return { updateAudio, footstep };
 }

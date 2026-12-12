@@ -1,6 +1,6 @@
 # Aurora-26 · Eve Dönüş Operasyonu 🎄🚀
 
-**Sürüm v3 (3.0.0)**
+**Sürüm v4 (4.0.0)**
 
 Wi-Fi davet bağlantıları artık doğrudan ev sahibinin yerel sunucusuna bağlanır. Katılım hataları oda kodunun yanında gösterilir.
 
@@ -29,7 +29,7 @@ npm test             # simülasyon kuralları testleri
   Diğer bilgisayarlar:    http://192.168.1.23:5173/
 ```
 
-Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=35` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
+Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=36` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
 
 `index.html`'e çift tıklamak çalışmaz (tarayıcı ES modüllerini dosyadan yüklemez); oyunu her zaman bir sunucudan açın.
 
@@ -39,7 +39,7 @@ Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=35` sayıs
 2. **Lobi:** oda kodu, katılma adresi ve QR. Dört mürettebat yuvası var; katılan her oyuncunun yuvası adıyla dolar ve **✓** alır. Görevi yalnız odayı kuran başlatır.
 3. **Hikâye:** başlatınca herkeste aynı anda daktilo efektiyle kısa bir tanıtım yazısı akar; odayı kuran *Atla* diyebilir. Bitince süre işlemeye başlar.
 4. **Depo** · Aşağı yürüyerek depoya gir. Simgeli rafa yaklaşıp **E** tuşuna bas. Sol üstte sigorta için kartları eşleştir, sol altta kablo için kutuları it. Sağ üstte conta cıvatalarını çapraz sırayla sık, sağ altta valfi 17 bara ayarla. Alt ortada jiroskop halkalarını hizala. Parçayı **Al** ile çantana koy. Yanlış parçayı kendi rafında **Bırak** ile iade et. İstasyona yukarı yürüyerek dön.
-5. **Oyun** · Görev ilerlemesi ve kalan süre haritanın üstünde görünür. Sayaç kısa modda 06:00, uzun modda 12:00 ile başlar. Son dakikada kırmızıya döner ve müzik hızlanır. Ana menüdeki hoparlör veya oyundaki ses düğmesi hem müziği hem efektleri açıp kapatır. Görev sayacına basarak kalan işleri, oda koduna basarak davet bağlantısını açabilirsin.
+5. **Oyun** · Görev ilerlemesi ve kalan süre haritanın üstünde görünür. Her iki modda da başlangıç süresi oyuncu sayısına bağlıdır. Tek oyuncu 09:00, iki oyuncu 07:00, üç oyuncu 06:00, dört oyuncu 05:00 ile başlar. Tur içinde katılım ve ayrılmalar süreyi değiştirmez. Son dakikada kırmızıya döner ve müzik hızlanır. Ana menüdeki hoparlör veya oyundaki ses düğmesi hem müziği hem efektleri açıp kapatır. Görev sayacına basarak kalan işleri, oda koduna basarak davet bağlantısını açabilirsin.
 
 ## Çok oyunculu: diğer bilgisayarlar nasıl bağlanır?
 
@@ -106,7 +106,7 @@ Yalnızca etkileşim kurduğun görev pencereleri ve son kontroldeki kendi panel
 
 ### Kısa ve uzun görev
 
-Odayı kuran lobide, tek oyuncu başlarken seçer. **Kısa** modda depodan parçaları al, üç modülü onar, Java konsolunu ve ekiple son kontrolü tamamla, ardından kapsülden kalkış yap. **Uzun** görevde 1 gerçek saniye yarım simülasyon dakikasıdır (toplam 12 dakika) ve şunlar eklenir:
+Odayı kuran lobide, tek oyuncu başlarken seçer. **Kısa** modda depodan parçaları al, üç modülü onar, Java konsolunu ve ekiple son kontrolü tamamla, ardından kapsülden kalkış yap. **Uzun** görevde şunlar eklenir:
 
 | Bölüm | Ne yapılır |
 |---|---|

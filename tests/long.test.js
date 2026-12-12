@@ -7,8 +7,7 @@ import { createPlayer, stepPlayer, passLock, walkable } from '../js/world.js';
 import { newCrack, weldAt, waveMatch } from '../js/field.js';
 
 const ready = (crew = 3) => {
-  const s = E.createState('long');
-  s.crew = crew;
+  const s = E.createState('long', crew);
   s.nextEvent = 1e9;
   for (const k of Object.keys(MODULES)) s.modules[k].status = 'fixed';
   s.airlock = true;
@@ -45,7 +44,7 @@ test('kenet kolları dış görevlerden sonra ve birlikte çekilince açılır',
   outsideDone(s);
   assert.equal(E.pull(s, 'clamps', 9).ok, false);
   E.pull(s, 'clamps', 0); E.pull(s, 'clamps', 1);
-  E.advance(s, 2.5);                                   // 5 sn: kollar geri döner
+  E.advance(s, 5 * s.rate);                            // 5 sn: kollar geri döner
   E.pull(s, 'clamps', 2);
   assert.equal(s.clamped, false);
   assert.equal(E.checkVerify(s).ok, false);
@@ -81,9 +80,9 @@ test('kalkış iki şalter ve geri sayımla olur', () => {
   assert.equal(s.countdown, null);
   E.pull(s, 'switches', 1);
   assert.ok(s.countdown > 0);
-  E.advance(s, 3.5);
+  E.advance(s, 7 * s.rate);
   assert.equal(s.launched, false);
-  E.advance(s, 1);
+  E.advance(s, 2 * s.rate);
   assert.equal(s.launched, true);
 });
 
@@ -119,10 +118,10 @@ test('fırtına sığınakta atlatılır, geç kalan olursa bir modül parçası
     E.advance(s, .25);
     assert.equal(s.storm.phase, 'warn');
     assert.equal(E.resolveStorm(s, late), null);
-    E.advance(s, 10);
+    E.advance(s, 20 * s.rate + .001);
     assert.ok(E.stormDue(s));
     const { key } = E.resolveStorm(s, late);
-    E.advance(s, 2.5);
+    E.advance(s, 5 * s.rate);
     assert.equal(s.storm, null);
     assert.equal(E.allFixed(s), !late);
     if (!late) continue;
@@ -196,7 +195,7 @@ test('uzun görevde dış kilitler, Java ve kişisel panel kalkıştan önce tam
 test('sayaç iki modda son 60 saniyeyi ve sıfırı doğru gösterir', () => {
   for (const mode of ['short','long']) {
     const s = E.createState(mode);
-    assert.equal(E.missionClock(s).text, mode === 'long' ? '12:00' : '06:00');
+    assert.equal(E.missionClock(s).text, '09:00');
     const duration = E.remaining(s);
     s.t = duration - 60.01 * s.rate;
     assert.equal(E.missionClock(s).urgent, false);
@@ -206,5 +205,17 @@ test('sayaç iki modda son 60 saniyeyi ve sıfırı doğru gösterir', () => {
     assert.equal(E.missionClock(s).text, '00:10');
     s.t = duration + .001;
     assert.equal(E.missionClock(s).text, '00:00');
+  }
+});
+
+test('iki modda da başlangıç ekibi süreyi belirler, ayrılma süreyi değiştirmez', () => {
+  for (const mode of ['short', 'long']) {
+    for (const [i, minutes] of [9, 7, 6, 5].entries()) {
+      const s = E.createState(mode, i + 1);
+      assert.equal(E.missionClock(s).seconds, minutes * 60);
+      s.crew = 1;
+      E.advance(s, s.rate * 10);
+      assert.equal(E.missionClock(s).seconds, minutes * 60 - 10);
+    }
   }
 });

@@ -1,5 +1,5 @@
-import { CREW } from './data.js?v=34';
-import { javaCheck, pilotMoves } from './engine.js?v=34';
+import { CREW } from './data.js?v=36';
+import { javaCheck, pilotMoves } from './engine.js?v=36';
 
 const pinKeys = [1,2,3,4,5,6];
 const switches = [8,4,2,1];

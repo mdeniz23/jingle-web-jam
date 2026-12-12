@@ -1,7 +1,7 @@
-import { playLanding, loadLanding, newLander } from './landing.js?v=35';
-import { soundtrack } from './audio.js?v=34';
+import { playLanding, loadLanding, newLander } from './landing.js?v=36';
+import { soundtrack } from './audio.js?v=36';
 import { createReplay } from './replay.js?v=34';
-import { consolePanel, teamPanel } from './capsule.js?v=34';
+import { consolePanel, teamPanel } from './capsule.js?v=36';
 import { createTree } from './tree.js?v=34';
 // Aurora-26: arayüz, oyun döngüsü, çok oyunculu oturum.
 //
@@ -11,16 +11,16 @@ import { createTree } from './tree.js?v=34';
 //   client : odaya katılan bilgisayar. Kendi astronotunu yürütür, kararlarını ev sahibine gönderir.
 import { drawEpilogue, paintEarth, fatherThought, epilogueDuration } from './scenes.js?v=34';
 import { SIM, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN,
-  MODES, OUTSIDE, HATCH, LOCK, SUIT, CLAMPS, SWITCHES, EVENTS, EVENT_SPOTS, SHELTER } from './data.js?v=34';
+  MODES, OUTSIDE, HATCH, LOCK, SUIT, CLAMPS, SWITCHES, EVENTS, EVENT_SPOTS, SHELTER } from './data.js?v=36';
 import { FIELD } from './field.js?v=35';
-import * as E from './engine.js?v=34';
-import { rackPuzzle } from './racks.js?v=34';
-import { racks, rackAt, MAP_W, MAP_H, createPlayer, stepPlayer, passLock } from './world.js?v=34';
-import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=34';
+import * as E from './engine.js?v=36';
+import { rackPuzzle } from './racks.js?v=36';
+import { racks, rackAt, MAP_W, MAP_H, createPlayer, stepPlayer, passLock } from './world.js?v=36';
+import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=36';
 import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=34';
 
 const $ = (s, r = document) => r.querySelector(s);
-const updateAudio = soundtrack($('#btn-sound'), $('#home-sound'));
+const { updateAudio, footstep } = soundtrack($('#btn-sound'), $('#home-sound'));
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const PATCHES = {
@@ -53,7 +53,7 @@ function newGame() {
   $('#landing-skip').onclick = null;
   replay.reset();
   tree.set(0, true);
-  S = E.createState(gameMode);
+  S = E.createState(gameMode, Object.keys(players).length);
   ui = freshUi(ui);
   E.log(S, 'Aurora-26: güç, yaşam destek ve yönelim arızası. Otomatik kalkış izni kilitlendi.', 'crit');
   document.querySelectorAll('.patch').forEach(p => {
@@ -440,7 +440,11 @@ function doAction(kind, a, from) {
     }
   }
   if (kind === 'launch' && S.mode === 'short') r = { ok: E.launch(S), errors: ['Kalkış koşulları sağlanmadı.'] };
-  if (kind === 'start' && from === session.me) { ui.started = true; r = { ok: true }; }
+  if (kind === 'start' && from === session.me && !ui.started) {
+    E.setMissionTime(S, Object.keys(players).length);
+    ui.started = true;
+    r = { ok: true };
+  }
   if (r.ok && who && session.mode === 'host' && !['start', 'launch', 'step', 'pull'].includes(kind) && S.log[0]) S.log[0].text += ` · ${who}`;
   if (!r.ok && from !== session.me && session.mode === 'host')
     session.room.sendTo(from, { t: 'toast', title: 'İşlem reddedildi', text: (r.errors || []).join(' '), kind: 'info' });
@@ -1436,7 +1440,7 @@ function playReturn(result) {
   const share = () => Object.assign(P, { room: me.chute ? 'drop' : me.room, x: me.x, y: me.y, face: me.face, moving: me.moving, dist: me.dist });
   share();
   landing = playLanding({
-    canvas: $('#landing-view'), me, reduced, onDone: () => {
+    canvas: $('#landing-view'), me, reduced, footstep, onDone: () => {
       share();
       landing = null;
       $('#landing').hidden = true;
@@ -1597,7 +1601,9 @@ function frame(now) {
   }
   if (P && !ui.modal && !ui.paused && !overlayOpen()) {
     const { room, y } = P;
+    const stride = Math.floor(P.dist / (4 * STEP_PX));
     stepPlayer(P, keys, dt);
+    if (room !== "outside" && room === P.room && Math.floor(P.dist / (4 * STEP_PX)) > stride) footstep(room);
     if (room !== P.room) showRoom(y);
   }
   for (const p of Object.values(players)) {

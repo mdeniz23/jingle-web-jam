@@ -125,7 +125,7 @@ function rocketAt(t, off) {
 }
 
 // team(): [{me, room, x, y, face, moving, dist, hue, color, name}]
-export function playLanding({ canvas, me, team, onDone, reduced }) {
+export function playLanding({ canvas, me, team, onDone, reduced, footstep }) {
   loadLanding();
   const c = canvas.getContext('2d');
   const keys = { left: false, right: false, up: false, down: false, jump: false };
@@ -280,7 +280,11 @@ export function playLanding({ canvas, me, team, onDone, reduced }) {
     last = now; time += dt;
     const was = me.room;
     if (me.room === 'fall') stepFall(me, keys, dt);
-    else if (me.room === 'run') stepRun(me, keys, dt);
+    else if (me.room === 'run') {
+      const stride = Math.floor(me.dist / 52);
+      stepRun(me, keys, dt);
+      if (me.ground && Math.floor(me.dist / 52) > stride) footstep?.('snow');
+    }
     if (was !== me.room) { fade = me.room === 'run' ? 1 : fade; keys.jump = false; }
     if (me.room === 'fall' && me.y >= ROCKET_OUT * SINK && !boom) { boom = true; crash = .7; }
     crash = Math.max(0, crash - dt);
