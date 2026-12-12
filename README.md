@@ -29,6 +29,13 @@ Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=8` sayıs�
 
 `index.html`'e çift tıklamak çalışmaz (tarayıcı ES modüllerini dosyadan yüklemez); oyunu her zaman bir sunucudan açın.
 
+## Ekranlar
+
+1. **Ana ekran:** *Oda Kur*, *Odaya Katıl*, *Nasıl Oynanır?* ve müzik düğmesi. Oda kurarken ve katılırken yalnız bir **ad** sorulur; hesap, şifre ya da kayıt yoktur (yarışma kuralı).
+2. **Lobi:** oda kodu, katılma adresi ve QR. Dört mürettebat yuvası var; katılan her oyuncunun yuvası adıyla dolar ve **✓** alır. Görevi yalnız odayı kuran başlatır.
+3. **Hikâye:** başlatınca herkeste aynı anda daktilo efektiyle kısa bir tanıtım yazısı akar; odayı kuran *Atla* diyebilir. Bitince süre işlemeye başlar.
+4. **Oyun:** ekranda yalnız kalkışa kalan süre görünür. Görev paneli `G` ile açılır, oda kodu ve QR (geç katılanlar için) `L` ile yeniden gösterilir, `P` duraklatır (yalnız odayı kuran).
+
 ## Çok oyunculu: diğer bilgisayarlar nasıl bağlanır?
 
 **Ev sahibi** bilgisayar (sunumda projektöre bağlı olan) simülasyonu çalıştırır, diğerleri ona bağlanır. Oyun nereden açıldığına göre bağlantı yolunu kendisi seçer:
