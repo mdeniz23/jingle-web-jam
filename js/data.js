@@ -21,67 +21,41 @@ export const RATES = {
 
 export const LAUNCH_RULES = { minO2: 20, minCapsule: 100 };
 
-export const BOTS = {
-  SPARK: { name: 'SPARK', skill: 'power', skillLabel: 'Elektrik', battery: 60, max: 60, color: '#ffb547', dock: { x: 690, y: 606 } },
-  PATCH: { name: 'PATCH', skill: 'mech', skillLabel: 'Mekanik', battery: 60, max: 60, color: '#5fd4ff', dock: { x: 750, y: 606 } },
-  SCOUT: { name: 'SCOUT', skill: 'scan', skillLabel: 'Tarama', battery: 50, max: 50, color: '#c49bff', dock: { x: 810, y: 606 } },
-};
-
-export const RECHARGE = { battery: 25, energy: 8, minutes: 15 };
-export const SCAN = { minutes: 10, battery: 5 };
-
 export const STOCK = {
-  sigorta: { label: 'Sigorta', qty: 2 },
-  kablo: { label: 'Kablo demeti', qty: 2 },
-  conta: { label: 'O₂ contası', qty: 1 },
-  valf: { label: 'Valf', qty: 2 },
-  jiroskop: { label: 'Jiroskop modülü', qty: 1 },
+  sigorta: { label: 'Sigorta' },
+  kablo: { label: 'Kablo demeti', search: true },
+  conta: { label: 'O₂ contası' },
+  valf: { label: 'Valf', search: true },
+  jiroskop: { label: 'Jiroskop modülü' },
 };
 
 export const MODULES = {
   power: {
-    name: 'Güç Dağıtım Modülü', short: 'Güç', skill: 'power',
-    minutes: 40, battery: 25, needs: { sigorta: 1, kablo: 1 }, deps: [],
+    hint: 'Üç çıkışı besle, laboratuvarı boş bırak. Devre kapanınca E’ye art arda bas.',
+    name: 'Güç Dağıtım Modülü', short: 'Güç',
+    minutes: 40, needs: { sigorta: 1, kablo: 1 }, deps: [],
     zone: { x: 85, y: 375, w: 210, h: 120 }, label: { x: 190, y: 370 },
-    auto: true, // robot ve parçalar hazır gelir, oyuncu yalnızca devreyi çözer
     puzzle: 'power', crew: 'deniz', fix: ['fix_hatch'],
-    sensors: [
-      ['Ana bara (Bus-A) gerilimi', '118 V', 'ok'],
-      ['Bus-B gerilimi', '0 V', 'crit'],
-      ['Yedek batarya', 'devrede', 'warn'],
-      ['Lab hattı izolasyon direnci', '0,2 MΩ', 'crit'],
-    ],
-    cause: 'Gereken: 1 sigorta, 1 kablo demeti',
   },
   life: {
-    name: 'Yaşam Destek (O₂)', short: 'Yaşam destek', skill: 'mech',
-    minutes: 45, battery: 30, needs: { conta: 1, valf: 1 }, deps: [],
+    hint: 'Buzları basılı tutarak erit. Hortumu bağla, basınç yeşile gelince vanayı bırak.',
+    name: 'Yaşam Destek (O₂)', short: 'Yaşam destek',
+    minutes: 45, needs: { conta: 1, valf: 1 }, deps: [],
     zone: { x: 545, y: 140, w: 190, h: 95 }, label: { x: 640, y: 135 },
-    auto: true, puzzle: 'oxygen', crew: 'elif', fix: ['fix_leak'],
-    sensors: [
-      ['Kabin O₂ basıncı', '19,1 kPa ↓', 'crit'],
-      ['O₂ contası', 'sızdırıyor', 'crit'],
-      ['V-3 valfi', 'açık kaldı', 'crit'],
-    ],
-    cause: 'Gereken: 1 valf, 1 O₂ contası',
+    puzzle: 'oxygen', crew: 'elif', fix: ['fix_leak'],
   },
   nav: {
-    name: 'Yönelim ve Navigasyon', short: 'Yönelim', skill: 'scan',
-    minutes: 35, battery: 20, needs: { jiroskop: 1 }, deps: ['power'],
+    hint: 'Fareyle Dünya’yı bul. A/D veya ← → ile gemiyi 4 saniye dengede tut.',
+    name: 'Yönelim ve Navigasyon', short: 'Yönelim',
+    minutes: 35, needs: { jiroskop: 1 }, deps: [],
     zone: { x: 800, y: 440, w: 280, h: 110 }, label: { x: 940, y: 432 },
     puzzle: 'calib', crew: 'mert', fix: ['fix_nose', 'fix_fin'],
-    sensors: [
-      ['Yıldız izleyici', 'referans kaybı', 'crit'],
-      ['Jiroskop-2 sapması', '0,8°/dk', 'crit'],
-      ['IMU sıcaklığı', '71 °C', 'warn'],
-    ],
-    cause: 'Gereken: 1 jiroskop modülü',
   },
 };
 
 export const ROCKET = {
   zone: { cx: 940, cy: 200, r: 108 }, label: { x: 940, y: 84 },
-  verify: { minutes: 15, battery: 10 },
+  verify: { minutes: 15 },
 };
 
 // Güç yönlendirme bulmacası: yedek kapasite 12 kW
@@ -129,8 +103,4 @@ export const CREW = {
     family: 'Yolunu gözlüyoruz. Pencereden bakıp her parlayan yıldızı sen sanıyoruz. — Annen' },
 };
 export const ROLE_ORDER = ['ada', 'deniz', 'elif', 'mert'];
-export const SPAWN = { x: 560, y: 470 };
-export const SPAWN_OFFSETS = [[0, 0], [-44, 10], [44, 10], [0, 38]];
-
-// Yönelim kalibrasyonu hedefi (derece)
-export const CALIB_TARGET = { pitch: 12, yaw: -7, roll: 18, tol: 2 };
+export const SPAWN = { x: 580, y: 372 };

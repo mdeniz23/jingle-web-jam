@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bands, melt, newTanks, oxygenReady, seal, advance, createState, startRepair } from '../js/engine.js';
+import { bands, melt, newTanks, oxygenReady, seal, advance, createState, collectPair, searchDepot, exchange, startRepair } from '../js/engine.js';
 
 function thaw() {
   const tanks = newTanks();
@@ -31,9 +31,14 @@ test('alt ve üst sınır geçerli, eksik ve fazla basınç diğer tüpleri etki
   assert.equal(oxygenReady(tanks), true);
 });
 
-test('ev sahibi eksik veya geçersiz tüpleri reddeder, geçerli plan PATCH ile tamamlanır', () => {
+test('ev sahibi eksik veya geçersiz tüpleri reddeder, geçerli onarım tamamlanır', () => {
   const state = createState();
-  const plan = { bot: 'PATCH', parts: { valf: true, conta: true }, puzzleOk: true };
+  const { cards } = state.depot;
+  collectPair(state, cards.indexOf('conta'), cards.lastIndexOf('conta'));
+  const slot = state.depot.hidden.valf;
+  searchDepot(state,'valf',[8 + Math.floor(slot / 2),slot]);
+  for (const part of ['conta','valf']) exchange(state,'solo',part,'take');
+  const plan = { parts: { valf: true, conta: true }, puzzleOk: true };
   const tanks = thaw();
   for (let i = 0; i < 3; i++) seal(tanks, i, 70);
   for (const bad of [undefined, [], tanks.slice(1), [null, ...tanks.slice(1)],
@@ -41,11 +46,11 @@ test('ev sahibi eksik veya geçersiz tüpleri reddeder, geçerli plan PATCH ile 
     [{ ice: [0, 0, 0], pressure: 100 }, ...tanks.slice(1)]]) {
     assert.equal(startRepair(state, 'life', { ...plan, tanks: bad }).ok, false);
     assert.equal(state.stock.conta, 1);
-    assert.equal(state.bots.PATCH.battery, 60);
+    assert.equal(state.jobs.life, undefined);
   }
   assert.ok(startRepair(state, 'life', JSON.parse(JSON.stringify({ ...plan, tanks }))).ok);
   assert.equal(state.stock.conta, 0);
-  assert.equal(state.bots.PATCH.battery, 30);
+  assert.equal(state.jobs.life.left, 45);
   advance(state, 45);
   assert.equal(state.modules.life.status, 'fixed');
 });

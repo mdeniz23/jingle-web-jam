@@ -1,5 +1,5 @@
 // Simülasyon motoru: arayüzden bağımsız, saf durum + kurallar.
-import { SIM, START, RATES, BOTS, STOCK, MODULES, POWER_LINES, POWER_CAP, RECHARGE, SCAN, ROCKET, LAUNCH_RULES } from './data.js?v=12';
+import { SIM, START, RATES, STOCK, MODULES, POWER_LINES, POWER_CAP, ROCKET, LAUNCH_RULES } from './data.js?v=20';
 
 // Buz çözme ve dolum. Yalnızca tüplerin durumu onarım planıyla paylaşılır.
 export const bands = [[60, 84], [69, 90], [56, 74]];
@@ -23,16 +23,91 @@ export function seal(tanks, i, pressure) {
   return true;
 }
 
+function newDepot() {
+  const parts = Object.keys(STOCK).filter(k => !STOCK[k].search);
+  const hidden = {};
+  for (const key of Object.keys(STOCK)) {
+    if (STOCK[key].search) hidden[key] = Math.floor(Math.random() * 8);
+  }
+  const cards = [...parts, ...parts];
+  for (let i = cards.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [cards[i], cards[j]] = [cards[j], cards[i]];
+  }
+  return { cards, hidden, found: [] };
+}
+
+export function collectPair(s, first, second) {
+  const { cards } = s.depot;
+  if (s.failed || s.launched || first === second ||
+      ![first, second].every(i => Number.isInteger(i) && i >= 0 && i < cards.length) ||
+      cards[first] !== cards[second]) return { ok: false, errors: ['Kartlar eşleşmedi.'] };
+  return unlock(s, cards[first]);
+}
+
+// Her çekmecede sekiz göz var. Üstteki dört kutu ikişer gözü kapatır.
+export function clearedSlots(moves) {
+  const removed = new Set();
+  if (!Array.isArray(moves) || moves.length > 12) return null;
+  for (const id of moves) {
+    if (!Number.isInteger(id) || id < 0 || id > 11 || removed.has(id)) return null;
+    if (id < 8 && !removed.has(8 + Math.floor(id / 2))) return null;
+    removed.add(id);
+  }
+  return removed;
+}
+
+export function searchDepot(s, key, moves) {
+  const removed = clearedSlots(moves);
+  if (!Object.hasOwn(s.depot.hidden, key) || !removed?.has(s.depot.hidden[key]))
+    return { ok: false, errors: ['Önce parçanın üstündeki eşyaları it.'] };
+  return unlock(s,key);
+}
+
+function unlock(s, key) {
+  if (s.failed || s.launched || s.depot.found.includes(key))
+    return { ok: false, errors: ['Bu parça zaten açıldı.'] };
+  s.depot.found.push(key);
+  s.stock[key] = 1;
+  log(s, STOCK[key].label + ' depoda açıldı.', 'ok');
+  return { ok: true };
+}
+export const bagOf = (s, player = 'solo') => s.bags['p:' + player] ?? [];
+export const available = (s, part) => s.stock[part] -
+  Object.values(s.bags).filter(bag => bag.includes(part)).length;
+
+export function exchange(s, player, part, action) {
+  const bag = bagOf(s, player);
+  const reject = text => ({ ok: false, errors: [text] });
+  if (s.failed || s.launched || !s.depot.found.includes(part)) return reject('Önce parçayı bul.');
+  if (action === 'take') {
+    if (bag.includes(part)) return reject('Bu parça zaten çantanda.');
+    if (bag.length >= 2) return reject('Çantan dolu. Fazla parçayı bırak.');
+    if (available(s, part) !== 1) return reject('Parça şu anda depoda yok.');
+    bag.push(part);
+  } else if (action === 'return' && bag.includes(part)) {
+    bag.splice(bag.indexOf(part), 1);
+  } else return reject('Bu parça çantanda yok.');
+  s.bags['p:' + player] = bag;
+  log(s, STOCK[part].label + (action === 'take' ? ' alındı.' : ' depoya bırakıldı.'));
+  return { ok: true };
+}
+export function releaseBag(s, player) { delete s.bags['p:' + player]; }
+
+export const missingParts = (s, key, player) => Object.keys(MODULES[key].needs)
+  .filter(part => !bagOf(s, player).includes(part));
+export const extraParts = (s, key, player) => bagOf(s, player)
+  .filter(part => !MODULES[key].needs[part]);
+export const depotComplete = s => s.depot.found.length === Object.keys(STOCK).length;
+
 export function createState() {
-  const bots = {};
-  for (const [k, b] of Object.entries(BOTS)) bots[k] = { battery: b.battery, task: null, used: 0 };
   const stock = {};
-  for (const [k, p] of Object.entries(STOCK)) stock[k] = p.qty;
+  for (const k of Object.keys(STOCK)) stock[k] = 0;
   const modules = {};
-  for (const k of Object.keys(MODULES)) modules[k] = { status: 'broken', scanned: false, failures: 0 };
+  for (const k of Object.keys(MODULES)) modules[k] = { status: 'broken', failures: 0 };
   return {
     t: 0, o2: START.o2, energy: START.energy, capsule: START.capsule,
-    bots, stock, modules,
+    jobs: {}, stock, bags: {}, modules, depot: newDepot(),
     lines: { life: true, nav: true, capsule: true, lab: true, comms: false, lights: false },
     circuit: null, // güç kartına takılı parçalar (herkes aynı devreyi görür)
     verified: false, verifying: false, launched: false, failed: null,
@@ -71,10 +146,9 @@ export function advance(s, minutes) {
     s.energy = Math.min(100, Math.max(0, s.energy - energyRate(s) * dt));
     if (s.modules.power.status === 'fixed' && s.lines.capsule)
       s.capsule = Math.min(100, s.capsule + RATES.capsuleCharge * dt);
-    for (const [k, b] of Object.entries(s.bots)) {
-      if (!b.task) continue;
-      b.task.left -= dt;
-      if (b.task.left <= 0) finishTask(s, k);
+    for (const [target, task] of Object.entries(s.jobs)) {
+      task.left -= dt;
+      if (task.left <= 0) finishTask(s, target);
     }
     if (s.o2 <= 0) fail(s, 'o2');
     else if (s.energy <= 0) fail(s, 'energy');
@@ -92,50 +166,24 @@ function fail(s, why) {
   log(s, msg, 'crit');
 }
 
-// Onarılmamış bir modülün ihtiyaç duyduğu parçanın sonuncusu harcandıysa stoka geri koyar.
-// Böylece yanlış parça seçimi süre, batarya ve puan kaybettirir ama görevi imkânsız hale getirmez.
-function salvage(s, parts) {
-  const saved = Object.keys(parts).filter((p) =>
-    s.stock[p] < 1 && Object.entries(MODULES).some(([k, m]) => m.needs[p] && s.modules[k].status !== 'fixed'));
-  for (const p of saved) s.stock[p]++;
-  return saved.length ? ` Son ${saved.map((p) => STOCK[p].label).join(', ')} sağlam kurtarıldı, stoka döndü.` : '';
-}
-
-function finishTask(s, botKey) {
-  const b = s.bots[botKey];
-  const task = b.task;
-  b.task = null;
-  if (task.kind === 'recharge') {
-    b.battery = Math.min(BOTS[botKey].max, b.battery + RECHARGE.battery);
-    log(s, `${botKey} şarj oldu (+${RECHARGE.battery} birim).`, 'ok');
-    return;
-  }
+function finishTask(s, target) {
+  const task = s.jobs[target];
+  delete s.jobs[target];
   if (task.kind === 'verify') {
     s.verifying = false;
     s.verified = true;
-    log(s, 'SCOUT son doğrulamayı tamamladı: tüm sistemler nominal. Kalkış izni açılabilir.', 'ok');
+    log(s, 'Son kontrol tamamlandı. Kalkış izni açılabilir.', 'ok');
     return;
   }
   // onarım
   const mod = MODULES[task.target];
   const st = s.modules[task.target];
-  const missing = Object.keys(mod.needs).filter((p) => !(task.parts[p] > 0));
-  if (missing.length) {
-    st.status = 'broken';
-    st.failures++;
-    s.wrong++;
-    const why = `Eksik parça: ${missing.map((p) => STOCK[p].label).join(', ')}.`;
-    const saved = salvage(s, task.parts);
-    log(s, `${mod.short} onarımı başarısız. ${why}${saved || ' Kullanılan parçalar harcandı.'}`, 'crit');
-    return;
-  }
   st.status = 'fixed';
   if (task.target === 'power') s.lines = { ...task.lines };
-  log(s, `${mod.name} onarıldı (${botKey}).${salvage(s, task.parts)}`, 'ok');
+  log(s, `${mod.name} onarıldı.`, 'ok');
 }
 
 // ---------- kurallar / doğrulama ----------
-export function botFree(s, key) { return !s.bots[key].task; }
 
 // Devre kartının beslediği hatlar geçerli mi? Boş dizi = devre doğru.
 export function checkLines(lines) {
@@ -151,7 +199,7 @@ export function checkLines(lines) {
   return errors;
 }
 
-export function checkRepair(s, modKey, plan) {
+export function checkRepair(s, modKey, plan, player) {
   const mod = MODULES[modKey];
   const st = s.modules[modKey];
   const errors = [];
@@ -161,78 +209,36 @@ export function checkRepair(s, modKey, plan) {
   for (const d of mod.deps)
     if (s.modules[d].status !== 'fixed')
       errors.push(`Önce ${MODULES[d].short} onarılmalı.`);
-  if (!plan.bot) errors.push('Robot seçin.');
-  else {
-    const bot = BOTS[plan.bot];
-    if (bot.skill !== mod.skill)
-      errors.push(`${plan.bot} bu işi yapamaz.`);
-    if (!botFree(s, plan.bot)) errors.push(`${plan.bot} şu an başka bir görevde.`);
-    if (s.bots[plan.bot].battery < mod.battery)
-      errors.push(`${plan.bot} bataryası yetersiz, şarj edin.`);
-  }
   const chosen = Object.keys(plan.parts).filter((p) => plan.parts[p]);
-  if (!chosen.length) errors.push('Parça seçin.');
-  for (const p of chosen) if (s.stock[p] < 1) errors.push(`Stokta ${STOCK[p].label} kalmadı.`);
-  if (modKey === 'power') errors.push(...checkLines(plan.lines));
+  if (extraParts(s, modKey, player).length) errors.push('Yanlış parçayı depoya bırak.');
+  if (missingParts(s, modKey, player).length) errors.push('Gerekli parçaları depodan al.');
+  if (chosen.length !== Object.keys(mod.needs).length || chosen.some(p => !Object.hasOwn(mod.needs, p)))
+    errors.push('Onarım parçaları görevle eşleşmiyor.');
+  if (modKey === 'power') {
+    errors.push(...checkLines(plan.lines));
+    if (!plan.puzzleOk) errors.push('E tuşuna art arda basarak devreye güç ver.');
+  }
   else if (modKey === 'life') {
     if (!oxygenReady(plan.tanks)) errors.push('Üç tüpün buzunu çözün ve tüpleri hedef basınçta doldurun.');
   } else if (!plan.puzzleOk) errors.push(PUZZLE_MSG[mod.puzzle]);
-  for (const p of chosen)
-    if (!mod.needs[p]) warnings.push(`${STOCK[p].label} bu arıza için gerekmeyebilir; boşa harcanabilir.`);
   const mins = mod.minutes;
   if (s.t + mins > SIM.TOTAL_MIN) errors.push('Bu onarım kalkış penceresinden sonra biter.');
-  return { ok: errors.length === 0, errors, warnings, minutes: mins, battery: mod.battery };
+  return { ok: errors.length === 0, errors, warnings, minutes: mins };
 }
 
 const PUZZLE_MSG = {
-  calib: 'Yıldızı merkeze hizalayın.',
+  calib: 'Dünya’yı bulun ve gemiyi dengeleyin.',
 };
 
-export function startRepair(s, modKey, plan) {
-  const chk = checkRepair(s, modKey, plan);
+export function startRepair(s, modKey, plan, player = 'solo') {
+  const chk = checkRepair(s, modKey, plan, player);
   if (!chk.ok) return chk;
   const mod = MODULES[modKey];
-  const parts = {};
-  for (const p of Object.keys(plan.parts)) if (plan.parts[p]) { parts[p] = 1; s.stock[p]--; }
-  const bot = s.bots[plan.bot];
-  bot.battery -= mod.battery;
-  bot.used += mod.battery;
-  bot.task = { kind: 'repair', target: modKey, left: mod.minutes, total: mod.minutes, parts, lines: plan.lines ? { ...plan.lines } : null };
+  releaseBag(s, player);
+  for (const p of Object.keys(mod.needs)) s.stock[p] = 0;
+  s.jobs[modKey] = { kind: 'repair', target: modKey, left: mod.minutes, total: mod.minutes, lines: plan.lines ? { ...plan.lines } : null };
   s.modules[modKey].status = 'repairing';
-  log(s, `${plan.bot} → ${mod.short}: onarım başladı (${mod.minutes} dk).`, 'info');
-  return chk;
-}
-
-export function checkScan(s, modKey) {
-  const errors = [];
-  if (s.modules[modKey].scanned) errors.push('Bu modül zaten tarandı.');
-  if (!botFree(s, 'SCOUT')) errors.push('SCOUT şu an görevde.');
-  if (s.bots.SCOUT.battery < SCAN.battery) errors.push('SCOUT bataryası yetersiz.');
-  return { ok: !errors.length, errors };
-}
-export function scan(s, modKey) {
-  const chk = checkScan(s, modKey);
-  if (!chk.ok) return chk;
-  s.bots.SCOUT.battery -= SCAN.battery;
-  s.bots.SCOUT.used += SCAN.battery;
-  s.modules[modKey].scanned = true;
-  log(s, `SCOUT taraması (${MODULES[modKey].short}): ${MODULES[modKey].cause}`, 'info');
-  return chk;
-}
-
-export function checkRecharge(s, key) {
-  const errors = [];
-  if (!botFree(s, key)) errors.push(`${key} görevde, şarj edilemez.`);
-  if (s.bots[key].battery >= BOTS[key].max) errors.push(`${key} zaten dolu.`);
-  if (s.energy < RECHARGE.energy + 2) errors.push('İstasyon enerjisi şarj için yetersiz.');
-  return { ok: !errors.length, errors };
-}
-export function recharge(s, key) {
-  const chk = checkRecharge(s, key);
-  if (!chk.ok) return chk;
-  s.energy -= RECHARGE.energy;
-  s.bots[key].task = { kind: 'recharge', target: 'dock', left: RECHARGE.minutes, total: RECHARGE.minutes };
-  log(s, `${key} şarja alındı (−%${RECHARGE.energy} istasyon enerjisi, ${RECHARGE.minutes} dk).`);
+  log(s, `${mod.short}: onarım başladı (${mod.minutes} dk).`, 'info');
   return chk;
 }
 
@@ -242,24 +248,21 @@ export function checkVerify(s) {
   const errors = [];
   if (!allFixed(s)) errors.push('Önce üç modül de onarılmalı.');
   if (s.verified || s.verifying) errors.push('Doğrulama zaten yapıldı / sürüyor.');
-  if (!botFree(s, 'SCOUT')) errors.push('SCOUT şu an görevde.');
-  if (s.bots.SCOUT.battery < ROCKET.verify.battery) errors.push(`SCOUT bataryası yetersiz (${ROCKET.verify.battery} gerekli).`);
   return { ok: !errors.length, errors };
 }
 export function verify(s) {
   const chk = checkVerify(s);
   if (!chk.ok) return chk;
-  s.bots.SCOUT.battery -= ROCKET.verify.battery;
-  s.bots.SCOUT.used += ROCKET.verify.battery;
-  s.bots.SCOUT.task = { kind: 'verify', target: 'rocket', left: ROCKET.verify.minutes, total: ROCKET.verify.minutes };
+  s.jobs.rocket = { kind: 'verify', target: 'rocket', left: ROCKET.verify.minutes, total: ROCKET.verify.minutes };
   s.verifying = true;
-  log(s, 'SCOUT kapsül son doğrulamasına başladı (15 dk).');
+  log(s, 'Kapsül son kontrolü başladı (15 dk).');
   return chk;
 }
 
 // İlerleme yalnızca tamamlanabilen işleri sayar. Kaynak sınırları kalkış koşuludur.
 export function missionTasks(s) {
   return [
+    { label: 'Depodaki parçaları bul', done: depotComplete(s), active: !depotComplete(s) && s.depot.found.length > 0 },
     ...Object.entries(MODULES).map(([key, m]) => ({
       label: m.short, done: s.modules[key].status === 'fixed',
       active: s.modules[key].status === 'repairing',
@@ -295,19 +298,20 @@ export function statusText(st) {
 
 export function score(s) {
   const timeLeft = Math.max(0, remaining(s));
-  const used = Object.values(s.bots).reduce((a, b) => a + b.used, 0);
-  const pts = Math.round(timeLeft * 3 + s.o2 * 5 + s.energy * 2 - used - s.wrong * 60);
-  return { timeLeft, used, pts: Math.max(0, pts) };
+  const pts = Math.round(timeLeft * 3 + s.o2 * 5 + s.energy * 2 - s.wrong * 60);
+  return { timeLeft, pts: Math.max(0, pts) };
 }
 
 // ---------- NOVA: açıklanabilir öneri ----------
-export function nova(s) {
+export function nova(s, player) {
   if (s.failed || s.launched) return { text: '', target: null };
   const m = s.modules;
-  if (m.power.status === 'broken') return { target: 'power', text: 'Önce gücü onar.' };
-  if (m.life.status === 'broken') return { target: 'life', text: 'O₂ sızıyor, yaşam desteği onar.' };
-  if (m.nav.status === 'broken')
-    return m.power.status === 'fixed' ? { target: 'nav', text: 'Yönelimi onar.' } : { target: null, text: 'Yönelim için güç bekleniyor.' };
+  const broken = Object.keys(MODULES).filter(k => m[k].status === 'broken');
+  if (broken.length) {
+    const ready = broken.find(k => !missingParts(s,k,player).length && !extraParts(s,k,player).length);
+    if (ready) return { target: ready, text: MODULES[ready].short + ' parçaları hazır.' };
+    return { target: 'depot', text: 'Parça panosuna bak. Depo aşağıda ↓' };
+  }
   if (!allFixed(s)) return { target: null, text: 'Onarım sürüyor.' };
   if (!s.lines.capsule) return { target: 'power', text: 'Kapsül hattını aç.' };
   if (!s.verified) return { target: s.verifying ? null : 'rocket', text: s.verifying ? 'Son kontrol sürüyor.' : 'Son kontrolü başlat.' };

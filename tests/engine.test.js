@@ -6,83 +6,97 @@ import { newCircuit, powerFlow, piecesLeft } from '../js/puzzles.js';
 import { CIRCUIT } from '../js/data.js';
 
 const filledTanks = [72, 80, 65].map(pressure => ({ ice: [0, 0, 0], pressure }));
-const goodPower = { bot: 'SPARK', parts: { sigorta: true, kablo: true }, puzzleOk: true,
+const goodPower = { parts: { sigorta: true, kablo: true }, puzzleOk: true,
   lines: { life: true, nav: true, capsule: true, lab: false, comms: true, lights: false } };
 
-test('yanlış robot reddedilir ve nedeni açıklanır', () => {
-  const s = E.createState();
-  const r = E.checkRepair(s, 'power', { ...goodPower, bot: 'PATCH' });
-  assert.equal(r.ok, false);
-  assert.match(r.errors.join(' '), /PATCH bu işi yapamaz/);
+test('aynı modül için ikinci onarım başlatılamaz', () => {
+  const s = stockedState();
+  assert.ok(E.startRepair(s, 'power', goodPower).ok);
+  assert.match(E.checkRepair(s, 'power', goodPower).errors.join(' '), /onarım sürüyor/);
+  assert.equal(Object.keys(s.jobs).length, 1);
 });
 
 test('aşırı yük reddedilir', () => {
-  const s = E.createState();
+  const s = stockedState();
   const r = E.checkRepair(s, 'power', { ...goodPower, lines: { ...goodPower.lines, lab: true } });
   assert.match(r.errors.join(' '), /Aşırı yük/);
 });
 
-test('yönelim, güç onarılmadan başlatılamaz (bağımlılık)', () => {
-  const s = E.createState();
-  const r = E.checkRepair(s, 'nav', { bot: 'SCOUT', parts: { jiroskop: true }, puzzleOk: true });
-  assert.match(r.errors.join(' '), /Önce Güç onarılmalı/);
+test('yönelim, güç arızalıyken başlayıp tamamlanır', () => {
+  const s = stockedState(['jiroskop']);
+  const r = E.startRepair(s, 'nav', { parts: { jiroskop: true }, puzzleOk: true });
+  assert.ok(r.ok);
+  E.advance(s, 35);
+  assert.equal(s.modules.nav.status, 'fixed');
+  assert.equal(s.modules.power.status, 'broken');
 });
 
-test('doğru plan süre sonunda modülü onarır, parça ve batarya düşer', () => {
-  const s = E.createState();
-  assert.ok(E.startRepair(s, 'power', goodPower).ok);
+test('devre doğru olsa bile E aşaması tamamlanmadan güç onarımı başlamaz', () => {
+  const s = stockedState();
+  assert.equal(E.startRepair(s, 'power', { ...goodPower, puzzleOk: false }).ok, false);
+  assert.equal(s.jobs.power, undefined);
   assert.equal(s.stock.sigorta, 1);
-  assert.equal(s.bots.SPARK.battery, 35);
+});
+
+test('doğru plan süre sonunda modülü onarır, parçalar tüketilir', () => {
+  const s = stockedState();
+  assert.ok(E.startRepair(s, 'power', goodPower).ok);
+  assert.equal(s.stock.sigorta, 0);
+  assert.deepEqual(E.bagOf(s), []);
+  for (const part of ['sigorta', 'kablo']) assert.equal(E.exchange(s, 'other', part, 'take').ok, false);
+  assert.equal(s.jobs.power.left, 40);
   E.advance(s, 40);
   assert.equal(s.modules.power.status, 'fixed');
-  assert.equal(s.bots.SPARK.task, null);
+  assert.equal(s.jobs.power, undefined);
 });
 
-test('eksik parça ile onarım başarısız olur, parçalar harcanır', () => {
-  const s = E.createState();
-  E.startRepair(s, 'life', { bot: 'PATCH', parts: { valf: true }, tanks: filledTanks });
-  E.advance(s, 45);
-  assert.equal(s.modules.life.status, 'broken');
-  assert.equal(s.stock.valf, 1);
-  assert.equal(s.wrong, 1);
+test('yanlış parçayı iade etmeden onarım başlamaz', () => {
+  const s = stockedState([]);
+  assert.ok(E.exchange(s, 'solo', 'jiroskop', 'take').ok);
+  assert.ok(E.exchange(s, 'solo', 'conta', 'take').ok);
+  const plan = { parts: { jiroskop: true }, puzzleOk: true };
+  assert.equal(E.startRepair(s, 'nav', plan).ok, false);
+  assert.equal(E.exchange(s, 'solo', 'valf', 'take').ok, false);
+  assert.ok(E.exchange(s, 'solo', 'conta', 'return').ok);
+  assert.ok(E.startRepair(s, 'nav', plan).ok);
+  assert.equal(E.available(s,'conta'), 1);
+  assert.deepEqual(E.bagOf(s), []);
 });
 
-test('tek conta başarısız onarımda harcanınca geri kazanılır, görev kilitlenmez', () => {
-  const s = E.createState();
-  E.startRepair(s, 'life', { bot: 'PATCH', parts: { conta: true }, tanks: filledTanks });
-  assert.equal(s.stock.conta, 0);
-  E.advance(s, 45);
-  assert.equal(s.modules.life.status, 'broken');
-  assert.equal(s.wrong, 1);
-  assert.equal(s.stock.conta, 1);
-  assert.ok(E.startRepair(s, 'life', { bot: 'PATCH', parts: { conta: true, valf: true }, tanks: filledTanks }).ok);
-  E.advance(s, 45);
-  assert.equal(s.modules.life.status, 'fixed');
-  assert.equal(s.stock.conta, 0, 'doğru kullanılan parça geri gelmez');
+test('iki oyuncu aynı parçayı taşıyamaz, başkasının çantasını kullanamaz', () => {
+  const s = stockedState([]);
+  const plan = { parts: { jiroskop: true }, puzzleOk: true };
+  assert.ok(E.exchange(s, 'a', 'jiroskop', 'take').ok);
+  assert.equal(E.exchange(s, 'b', 'jiroskop', 'take').ok, false);
+  assert.equal(E.exchange(s, 'b', 'jiroskop', 'return').ok, false);
+  assert.equal(E.startRepair(s,'nav',plan,'b').ok, false);
+  E.releaseBag(s, 'a');
+  assert.ok(E.exchange(s,'b','jiroskop','take').ok);
+  assert.ok(E.startRepair(s,'nav',plan,'b').ok);
 });
 
-test('başka modülde fazladan kullanılan kritik parça geri kazanılır', () => {
-  const s = E.createState();
-  E.startRepair(s, 'power', { ...goodPower, parts: { ...goodPower.parts, conta: true, jiroskop: true } });
-  E.advance(s, 40);
-  assert.equal(s.modules.power.status, 'fixed');
-  assert.equal(s.stock.conta, 1);
-  assert.equal(s.stock.jiroskop, 1);
+test('eksik veya fazladan parça bildirmek çantayı değiştirmez', () => {
+  const s = stockedState();
+  for (const parts of [{sigorta:true}, {...goodPower.parts, conta:true}])
+    assert.equal(E.startRepair(s,'power',{...goodPower,parts}).ok,false);
+  assert.deepEqual(E.bagOf(s), ['sigorta','kablo']);
   assert.equal(s.stock.sigorta, 1);
 });
 
 test('yaşam destek onarılmazsa O₂ pencere bitmeden tükenir', () => {
-  const s = E.createState();
+  const s = stockedState();
   E.advance(s, 360);
   assert.equal(s.failed, 'o2');
 });
 
 test('tam görev: tüm koşullar sağlanınca kalkış olur', () => {
-  const s = E.createState();
+  const s = stockedState();
   E.startRepair(s, 'power', goodPower);
-  E.startRepair(s, 'life', { bot: 'PATCH', parts: { conta: true, valf: true }, tanks: filledTanks });
+  for (const part of ['conta','valf']) assert.ok(E.exchange(s,'solo',part,'take').ok);
+  E.startRepair(s, 'life', { parts: { conta: true, valf: true }, tanks: filledTanks });
   E.advance(s, 45);
-  E.startRepair(s, 'nav', { bot: 'SCOUT', parts: { jiroskop: true }, puzzleOk: true });
+  assert.ok(E.exchange(s,'solo','jiroskop','take').ok);
+  E.startRepair(s, 'nav', { parts: { jiroskop: true }, puzzleOk: true });
   E.advance(s, 35);
   assert.ok(E.allFixed(s));
   assert.ok(E.verify(s).ok);
@@ -108,12 +122,12 @@ function build(layout) {
 }
 
 test('boş devre kartı onarımı başlatmaz', () => {
-  const s = E.createState();
+  const s = stockedState();
   const r = E.startRepair(s, 'power', { ...goodPower, lines: build({}) });
   assert.equal(r.ok, false);
   assert.match(r.errors.join(' '), /Enerji bekliyor/);
   assert.equal(s.modules.power.status, 'broken');
-  assert.equal(s.stock.sigorta, 2);
+  assert.equal(s.stock.sigorta, 1);
 });
 
 test('doğru devreler eldeki parçalarla kurulabilir (iletişimli ve ışıklı)', () => {
@@ -123,7 +137,7 @@ test('doğru devreler eldeki parçalarla kurulabilir (iletişimli ve ışıklı)
   assert.ok(a.comms && !a.lights);
   assert.equal(E.checkLines(b).length, 0);
   assert.ok(b.lights && !b.comms);
-  assert.ok(E.startRepair(E.createState(), 'power', { ...goodPower, lines: a }).ok);
+  assert.ok(E.startRepair(stockedState(), 'power', { ...goodPower, lines: a }).ok);
 });
 
 test('iletişim ve ışıklar birlikte sığmaz: aşırı yük', () => {
@@ -155,7 +169,7 @@ test('fazla parça, kapalı yuva ve eski dörtlü bağlantı kabul edilmez', () 
 });
 
 test('ilerleme yalnızca biten görevleri sayar ve kalkışla tamamlanır', () => {
-  const s = E.createState();
+  const s = stockedState();
   const remaining = () => E.missionTasks(s).filter(t => !t.done);
   assert.equal(remaining().length, 5);
   E.startRepair(s, 'power', goodPower);
@@ -169,4 +183,88 @@ test('ilerleme yalnızca biten görevleri sayar ve kalkışla tamamlanır', () =
   assert.deepEqual(remaining().map(t => t.label), ['Kalkış']);
   assert.ok(E.launch(s));
   assert.equal(remaining().length, 0);
+});
+
+function stockedState(parts = ['sigorta','kablo']) {
+  const s = E.createState();
+  const cards = s.depot.cards;
+  for (const part of new Set(cards)) {
+    assert.ok(E.collectPair(s, cards.indexOf(part), cards.lastIndexOf(part)).ok);
+  }
+  findHidden(s);
+  for (const part of parts) assert.ok(E.exchange(s,'solo',part,'take').ok);
+  return s;
+}
+
+test('depo yanlış, tek veya tekrar alınan kartları reddeder', () => {
+  const s = E.createState();
+  assert.equal(E.missionTasks(s).length, 6);
+  assert.ok(Object.values(s.stock).every(n => n === 0));
+  assert.equal(E.startRepair(s, 'power', goodPower).ok, false);
+  const cards = s.depot.cards;
+  assert.equal(cards.length, 6);
+  assert.equal(E.collectPair(s, 0, 0).ok, false);
+  assert.equal(E.collectPair(s, 0, cards.findIndex(v => v !== cards[0])).ok, false);
+  assert.equal(E.collectPair(s, 0, -1).ok, false);
+  for (const part of new Set(cards)) {
+    const a = cards.indexOf(part), b = cards.lastIndexOf(part);
+    assert.equal(E.collectPair(s, a, b).ok, true);
+    const qty = s.stock[part];
+    assert.equal(E.collectPair(s, b, a).ok, false);
+    assert.equal(s.stock[part], qty);
+  }
+  assert.equal(E.depotComplete(s), false);
+  findHidden(s);
+  assert.ok(E.depotComplete(s));
+  assert.ok(E.missionTasks(s)[0].done);
+});
+
+test('yalnızca jiroskop alındığında yönelim açılır', () => {
+  const s = E.createState(), cards = s.depot.cards;
+  E.collectPair(s, cards.indexOf('jiroskop'), cards.lastIndexOf('jiroskop'));
+  assert.ok(E.exchange(s,'solo','jiroskop','take').ok);
+  assert.deepEqual(E.missingParts(s, 'nav'), []);
+  assert.equal(E.missingParts(s, 'power').length, 2);
+  assert.ok(E.startRepair(s, 'nav', { parts: { jiroskop: true }, puzzleOk: true }).ok);
+  E.advance(s, 35);
+  assert.equal(s.modules.nav.status, 'fixed');
+  assert.equal(E.depotComplete(s), false);
+});
+
+function findHidden(s) {
+  for (const [part, slot] of Object.entries(s.depot.hidden)) {
+    const lid = 8 + Math.floor(slot / 2);
+    assert.ok(E.searchDepot(s, part, [lid, slot]).ok);
+  }
+}
+
+test('çekmece kapalıyken, yanlış gözde ve kullanım sonrasında parça bulunamaz', () => {
+  for (let slot = 0; slot < 8; slot++) {
+    const s = E.createState();
+    s.depot.hidden.kablo = slot;
+    const lid = 8 + Math.floor(slot / 2);
+    for (const moves of [[], [slot], [slot,lid], [lid,slot^1], [lid,lid,slot], [lid,-1]]) {
+      assert.equal(E.searchDepot(s,'kablo',moves).ok,false);
+    }
+    assert.equal(E.searchDepot(s,'sigorta',[lid,slot]).ok,false);
+    assert.ok(E.searchDepot(s,'kablo',[lid,slot]).ok);
+    assert.equal(E.searchDepot(s,'kablo',[lid,slot]).ok,false);
+  }
+});
+
+test('her parçanın tek sahibi vardır ve çanta en fazla iki farklı parça taşır', () => {
+  const s = stockedState([]);
+  for (const key of Object.keys(s.stock)) {
+    assert.equal(s.stock[key],1);
+    assert.ok(E.exchange(s,'a',key,'take').ok);
+    assert.equal(E.exchange(s,'a',key,'take').ok,false);
+    assert.equal(E.exchange(s,'b',key,'take').ok,false);
+    assert.ok(E.exchange(s,'a',key,'return').ok);
+    assert.ok(E.exchange(s,'b',key,'take').ok);
+    E.releaseBag(s,'b');
+  }
+  E.exchange(s,'a','sigorta','take');
+  E.exchange(s,'a','kablo','take');
+  assert.equal(E.exchange(s,'a','valf','take').ok,false);
+  assert.deepEqual(E.bagOf(s,'a'),['sigorta','kablo']);
 });

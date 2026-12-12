@@ -1,6 +1,6 @@
 // Güç, yaşam destek ve yönelim bulmacaları. Her biri bir kapsayıcıya çizilir ve onChange(valid, data) çağırır.
-import { POWER_LINES, POWER_CAP, CALIB_TARGET, CIRCUIT } from './data.js?v=12';
-import { lineLoad, checkLines, bands, inBand, thawed, oxygenReady, melt, seal } from './engine.js?v=12';
+import { POWER_LINES, POWER_CAP, CIRCUIT } from './data.js?v=20';
+import { lineLoad, checkLines, bands, inBand, thawed, oxygenReady, melt, seal } from './engine.js?v=20';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -66,7 +66,64 @@ function wireSvg(m, live) {
   return `<svg viewBox="0 0 60 60" aria-hidden="true"><path class="w0" d="${d}"/><path class="w1" d="${d}"/>${live ? `<path class="w2" d="${d}"/>` : ''}<rect class="pad" x="21" y="21" width="18" height="18" rx="3"/></svg>`;
 }
 
-export function powerPuzzle(el, ctx, onChange) {
+// Şalter yayı bırakılınca geri döner. Süre kare hızından bağımsızdır.
+function chargeSwitch(el, ctx, onReady) {
+  const state = ctx.charge ??= { level: 0, last: performance.now() };
+  el.innerHTML = `<section class="breaker">
+    <div class="breaker-dial"><kbd>E</kbd></div>
+    <strong role="status"></strong>
+    <progress max="100" aria-label="Şalter gücü"></progress>
+  </section>`;
+  const box = el.querySelector('.breaker'), meter = box.querySelector('progress');
+  const status = box.querySelector('strong');
+  let frame;
+  function paint() {
+    meter.value = state.level;
+    box.style.setProperty('--fill', state.level * 3.6 + 'deg');
+  }
+  function drain(now) {
+    if (state.level >= 100) return;
+    state.level = Math.max(0, state.level - Math.max(0, now - state.last) * .016);
+    state.last = now;
+  }
+  function animate() {
+    drain(performance.now());
+    paint();
+    if (state.level > 0 && state.level < 100) frame = requestAnimationFrame(animate);
+  }
+  function complete() {
+    box.classList.add('charged');
+    status.textContent = 'Şalter devrede';
+    window.removeEventListener('keydown', press);
+    onReady(true);
+  }
+  function press(e) {
+    if (e.key.toLowerCase() !== 'e' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    drain(performance.now());
+    state.level = Math.min(100, state.level + 12);
+    box.classList.remove('hit');
+    void box.offsetWidth;
+    box.classList.add('hit');
+    cancelAnimationFrame(frame);
+    animate();
+    if (state.level >= 100) complete();
+  }
+  status.textContent = 'E tuşuna art arda bas';
+  animate();
+  if (state.level >= 100) complete();
+  else {
+    onReady(false);
+    window.addEventListener('keydown', press);
+  }
+  return () => {
+    window.removeEventListener('keydown', press);
+    cancelAnimationFrame(frame);
+  };
+}
+
+export function powerPuzzle(el, ctx, onChange, needsCharge = false) {
+  let dispose;
   const st = ctx.circuit;
   const cells = st.cells;
   const line = (id) => POWER_LINES.find((l) => l.id === id);
@@ -78,6 +135,11 @@ export function powerPuzzle(el, ctx, onChange) {
   const draw = (focus) => {
     const { live, lines, loose } = powerFlow(cells);
     const errors = checkLines(lines);
+    if (needsCharge && !errors.length) {
+      dispose = chargeSwitch(el, ctx, ready => onChange(ready, { lines }));
+      return;
+    }
+    ctx.charge = null;
     const load = lineLoad(lines);
     const cellHtml = cells.map((p, i) => {
       const c = i % C.cols, r = Math.floor(i / C.cols), key = `${c},${r}`;
@@ -144,6 +206,7 @@ export function powerPuzzle(el, ctx, onChange) {
   };
   el.ondragend = () => { drag = null; };
   draw();
+  return () => dispose?.();
 }
 
 // ---------------- O₂ dolumu ----------------
@@ -415,52 +478,135 @@ export function oxygenPuzzle(el, tanks, onChange) {
   return () => { cancelAnimationFrame(frame); events.abort(); };
 }
 
-// ---------------- Yıldız izleyici kalibrasyonu ----------------
-const STARS = [[0, 0, 4.5, 'Polaris'], [-38, 22, 2.5], [-70, 30, 2], [-92, 52, 2.6], [-60, 66, 2], [-30, 58, 2.2], [40, -40, 2], [70, -10, 1.6], [-20, -60, 1.8], [90, 50, 1.4], [20, 80, 1.6]];
-const LINKS = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 2]];
+// Dünya araması ve jiroskop
+const LIMIT = 6, HOLD = 4;
+export function stepGyro(v, input, dt) {
+  v.time += dt;
+  const drift = 25 * Math.sin(v.time * 2.4) + 12 * Math.cos(v.time * 4.1) + v.angle * .65;
+  v.speed += (input * 99 + drift - 2.4 * v.speed) * dt;
+  v.angle = Math.max(-55, Math.min(55, v.angle + v.speed * dt));
+  if (Math.abs(v.angle) === 55) v.speed = 0;
+  v.stable = Math.max(0, v.stable + (Math.abs(v.angle) <= LIMIT ? dt : -dt * 1.5));
+  if (v.stable >= HOLD - 1e-8) Object.assign(v, { done: true, angle: 0, speed: 0, stable: HOLD });
+}
 
-export function calibPuzzle(el, ctx, onChange) {
-  const v = ctx.calib;
-  const T = CALIB_TARGET;
-  const ax = [['pitch', 'Yunuslama'], ['yaw', 'Sapma'], ['roll', 'Yalpa']];
-  el.innerHTML = `
-    <div class="calib">
-      <svg class="sky" viewBox="-130 -100 260 200" role="img" aria-label="Yıldız izleyici görüntüsü">
-        <rect x="-130" y="-100" width="260" height="200" fill="#050a22"/>
-        <g class="cons"></g>
-        <g stroke="#ffd257" stroke-width="1.2" fill="none" opacity=".9">
-          <circle r="14"/><circle r="40" stroke-dasharray="4 6"/>
-          <path d="M-60 0H-20M20 0H60M0 -60V-20M0 20V60"/>
-        </g>
-        <g class="ghost" stroke="#3ee08f" stroke-width=".8" fill="none" opacity=".35" stroke-dasharray="2 3"></g>
-      </svg>
-      <div class="sliders">
-        ${ax.map(([k, l]) => `<label>${l} <output id="o-${k}">${v[k]}°</output>
-          <input type="range" min="-30" max="30" step="1" value="${v[k]}" data-k="${k}"></label>`).join('')}
-        <p class="pz-status" aria-live="polite"></p>
-      </div>
-    </div>`;
-  const cons = el.querySelector('.cons');
-  const ghost = el.querySelector('.ghost');
-  ghost.innerHTML = LINKS.map(([a, b]) => `<line x1="${STARS[a][0]}" y1="${STARS[a][1]}" x2="${STARS[b][0]}" y2="${STARS[b][1]}"/>`).join('');
-  const status = el.querySelector('.pz-status');
-  const draw = () => {
-    const dx = (v.yaw - T.yaw) * 4, dy = (T.pitch - v.pitch) * 4, rr = v.roll - T.roll;
-    cons.setAttribute('transform', `translate(${dx} ${dy}) rotate(${rr})`);
-    cons.innerHTML =
-      LINKS.map(([a, b]) => `<line x1="${STARS[a][0]}" y1="${STARS[a][1]}" x2="${STARS[b][0]}" y2="${STARS[b][1]}" stroke="#7ea0ff" stroke-width=".8" opacity=".7"/>`).join('') +
-      STARS.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${r > 4 ? '#fff6c8' : '#dfe8ff'}"/>`).join('');
-    const err = Math.hypot(v.pitch - T.pitch, v.yaw - T.yaw, v.roll - T.roll);
-    const ok = ['pitch', 'yaw', 'roll'].every((k) => Math.abs(v[k] - T[k]) <= T.tol);
-    status.className = `pz-status ${ok ? 'good' : ''}`;
-    status.textContent = ok ? 'Hizalandı!' : `Hata: ${err.toFixed(1)}°`;
-    onChange(ok, {});
-  };
-  el.querySelectorAll('input[type=range]').forEach((inp) =>
-    inp.addEventListener('input', () => {
-      v[inp.dataset.k] = +inp.value;
-      el.querySelector(`#o-${inp.dataset.k}`).textContent = `${inp.value}°`;
-      draw();
-    }));
-  draw();
+function globe(c, x, y, r) {
+  c.save();
+  c.translate(x, y);
+  c.scale(r / 40, r / 40);
+  c.shadowColor = '#51cfff'; c.shadowBlur = 18;
+  c.fillStyle = '#91faff'; c.beginPath(); c.arc(0, 0, 40, 0, 2 * Math.PI); c.fill();
+  c.shadowBlur = 0;
+  c.beginPath(); c.arc(0, 0, 38, 0, 2 * Math.PI); c.clip();
+  c.fillStyle = '#197ddd'; c.fillRect(-40, -40, 80, 80);
+  c.fillStyle = '#56db98';
+  for (const [a,b,w,h] of [[-36,-24,26,10],[-32,-15,16,13],[-23,-3,9,7],[-16,3,20,11],[-12,14,10,12],[-10,26,5,5],[9,-24,30,12],[1,-13,19,7],[4,-3,22,13],[11,10,9,13],[26,20,10,6]]) c.fillRect(a,b,w,h);
+  c.fillStyle = '#e2fcff';
+  for (const [a,b,w] of [[-20,-36,40],[-32,-19,14],[-16,-22,12],[6,-4,26],[-29,9,15],[-17,6,9],[-7,31,20]]) c.fillRect(a,b,w,3);
+  c.fillStyle = '#08135e77'; c.beginPath(); c.arc(-15,-12,46,0,Math.PI*2); c.rect(-40,-40,80,80); c.fill('evenodd');
+  c.restore();
+}
+
+export function calibPuzzle(el, v, onChange) {
+  if (!v.target) Object.assign(v, {
+    target: [62 + Math.random() * 476, 55 + Math.random() * 190],
+    angle: Math.random() < .5 ? -24 : 24, speed: 0, time: 0, stable: 0
+  });
+  el.innerHTML = `<div class="gyro">
+    <canvas width="600" height="300" aria-label="Yönelim ekranı"></canvas>
+    <progress max="4" aria-label="Dengede kalma süresi"></progress>
+    <div class="gyro-info"><span role="status"></span><output aria-live="off"></output></div>
+  </div>`;
+  const cv = el.querySelector('canvas'), c = cv.getContext('2d');
+  const meter = el.querySelector('progress'), readout = el.querySelector('output');
+  const events = new AbortController(), opts = { signal: events.signal }, held = new Set();
+  let last = performance.now(), frame, pointer = null;
+  function phase() {
+    cv.style.cursor = v.found ? 'default' : 'crosshair';
+    meter.hidden = !v.found;
+    el.querySelector('[role=status]').textContent = v.done ? 'Yönelim sabitlendi' :
+      v.found ? 'A / D  veya  ← / →  ile 4 sn yeşil aralıkta kal' : 'Işığı fareyle gezdir ve Dünya’yı bul';
+  }
+  function search(e) {
+    if (v.found) return;
+    const r = cv.getBoundingClientRect();
+    const x = (e.clientX - r.left) * 600 / r.width, y = (e.clientY - r.top) * 300 / r.height;
+    pointer = [x, y];
+    if (Math.hypot(x - v.target[0], y - v.target[1]) <= 35) {
+      v.found = true;
+      phase();
+    }
+  }
+  cv.addEventListener('pointermove', search, opts);
+  cv.addEventListener('pointerdown', search, opts);
+  cv.addEventListener('pointerleave', () => { pointer = null; }, opts);
+  for (const type of ['keydown','keyup']) window.addEventListener(type, e => {
+    if (!v.found || v.done || e.altKey || e.metaKey || e.ctrlKey) return;
+    const k = e.key.toLowerCase();
+    if (!['a','d','arrowleft','arrowright'].includes(k)) return;
+    e.preventDefault();
+    if (type === 'keydown') held.add(k); else held.delete(k);
+  }, opts);
+  window.addEventListener('blur', () => held.clear(), opts);
+  const stars = Array.from({length: 135}, () => [Math.random()*600, Math.random()*300]);
+  const station = document.querySelector('#stage .bg');
+  const patches = ['fix_nose','fix_fin','fix_hatch','fix_light'].map(id => document.getElementById(id));
+  function draw(now) {
+    const dt = Math.min(.05, (now - last) / 1000);
+    last = now;
+    c.fillStyle = '#05091e'; c.fillRect(0,0,600,300);
+    stars.forEach(([x,y],i) => {
+      c.fillStyle = i % 5 ? '#566cae' : '#c0e6ff';
+      c.fillRect(x,y,2,2);
+    });
+    if (!v.found) {
+      globe(c,...v.target,35);
+      c.fillStyle = '#010310';
+      if (pointer) {
+        const light = c.createRadialGradient(...pointer,37,...pointer,99);
+        light.addColorStop(0,'#01031000'); light.addColorStop(1,'#010310');
+        c.fillStyle = light;
+      }
+      c.fillRect(0,0,600,300);
+    } else {
+      if (!v.done) {
+        const left = held.has('a') || held.has('arrowleft'), right = held.has('d') || held.has('arrowright');
+        stepGyro(v, Number(right) - Number(left), dt);
+        if (v.done) { phase(); onChange(true, {}); }
+      }
+      const color = Math.abs(v.angle) <= LIMIT ? '#51f6a5' : '#ffbc5c';
+      globe(c,300,581,334);
+      c.save(); c.translate(300,163);
+      c.lineWidth = 3;
+      c.strokeStyle = '#546aa9'; c.beginPath(); c.arc(0,0,127,-2.63,-.51); c.stroke();
+      for (let i=-55; i<=55; i+=5) {
+        c.save(); c.rotate(i*Math.PI/180);
+        c.fillStyle = Math.abs(i) <= LIMIT ? '#51f6a5' : '#a6c9ff';
+        c.fillRect(-1,-132,2,i%10 ? 9 : 16);
+        c.restore();
+      }
+      c.strokeStyle = '#51f6a5'; c.lineWidth = 6; c.beginPath(); c.arc(0,0,127,-Math.PI/2-LIMIT*Math.PI/180,-Math.PI/2+LIMIT*Math.PI/180); c.stroke();
+      c.fillStyle = '#8abffc'; c.fillRect(-173,0,100,2); c.fillRect(73,0,100,2);
+      c.rotate(v.angle*Math.PI/180);
+      c.fillStyle = color; c.fillRect(-3,-124,6,25); c.fillRect(-127,-2,254,4);
+      // Aynı kapsülün istasyon ve onarım katmanlarını jiroskopta da kullan.
+      c.scale(.76,.76); c.translate(-940,-157);
+      c.beginPath();
+      for (const [x,y] of [[940,45],[962,72],[974,100],[974,175],[1005,204],[1005,249],[972,234],[977,264],[903,264],[909,234],[875,249],[875,204],[906,175],[906,100],[918,72]]) c.lineTo(x,y);
+      c.closePath(); c.clip();
+      if (station.naturalWidth) c.drawImage(station,870,40,145,230,870,40,145,230);
+      for (const p of patches) {
+        if (p.naturalWidth) c.drawImage(p,parseFloat(p.style.left),parseFloat(p.style.top));
+      }
+      c.restore();
+      meter.value = v.stable;
+      readout.style.color = color;
+      readout.textContent = Math.round(v.angle) + '° · ' + v.stable.toFixed(1) + ' s';
+    }
+    if (!v.done) frame = requestAnimationFrame(draw);
+  }
+  phase();
+  onChange(!!v.done, {});
+  draw(last);
+  return () => { events.abort(); cancelAnimationFrame(frame); };
 }

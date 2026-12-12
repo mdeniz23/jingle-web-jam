@@ -4,11 +4,12 @@
 //   solo   : tek bilgisayar. Pencere açıkken simülasyon durur.
 //   host   : görev kontrolü (sunum bilgisayarı). Simülasyonu tek başına bu çalıştırır, durumu herkese yayınlar.
 //   client : odaya katılan bilgisayar. Kendi astronotunu yürütür, kararlarını ev sahibine gönderir.
-import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN, SPAWN_OFFSETS, SCAN, RECHARGE } from './data.js?v=12';
-import * as E from './engine.js?v=12';
-import { MAP_W, MAP_H, createPlayer, stepPlayer } from './world.js?v=12';
-import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=12';
-import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=12';
+import { drawEpilogue, paintEarth } from './scenes.js?v=20';
+import { SIM, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN } from './data.js?v=20';
+import * as E from './engine.js?v=20';
+import { DEPOT, MAP_W, MAP_H, createPlayer, stepPlayer } from './world.js?v=20';
+import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=20';
+import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=20';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -28,21 +29,30 @@ function freshUi(prev) {
   return {
     started: prev?.started ?? false, paused: false, fast: false, modal: null, ff: 0, ffDone: null, ended: false,
     drawer: prev?.drawer ?? false, sig: {}, family: new Set(), fails: {},
-    plans: Object.fromEntries(Object.keys(MODULES).map((k) => [k, { bot: null, parts: {}, puzzleOk: false, lines: null }])),
-    cache: { power: { circuit: newCircuit(), loaded: null }, life: E.newTanks(), nav: { calib: { pitch: 0, yaw: 0, roll: 0 } } },
+    plans: Object.fromEntries(Object.keys(MODULES).map((k) => [k, { parts: {}, puzzleOk: false, lines: null }])),
+    cache: { power: { circuit: newCircuit(), loaded: null }, life: E.newTanks(), nav: {}, searches: {} },
   };
 }
 function newGame() {
   S = E.createState();
   ui = freshUi(ui);
   E.log(S, 'Aurora-26: güç, yaşam destek ve yönelim arızası. Otomatik kalkış izni kilitlendi.', 'crit');
-  document.querySelectorAll('.patch').forEach((p) => p.classList.remove('on'));
+  document.querySelectorAll('.patch').forEach(p => {
+    p.classList.remove('on', 'working');
+    p.style.clipPath = '';
+  });
+  $('#landing-arc').style.clipPath = '';
   $('#end').hidden = true;
+  $('#epilogue').hidden = true;
+  $('#end-body').hidden = false;
+  $('#end-sky').hidden = false;
+  $('#film-skip').onclick = null;
+  document.querySelectorAll('.spark').forEach(el => el.remove());
   cancelAnimationFrame(endAnim);
   closeModal();
   setBtn('#btn-pause', false); setBtn('#btn-fast', false);
   $('#pause-veil').hidden = true;
-  if (P) respawn(P);
+  if (P) showRoomAfterReset();
 }
 
 // ================= sahne =================
@@ -60,6 +70,8 @@ new ResizeObserver(fit).observe($('.top'));
 
 $('#patches').innerHTML = Object.entries(PATCHES)
   .map(([k, p]) => `<img class="patch" id="${k}" src="assets/${k}.png" style="left:${p.x}px;top:${p.y}px" alt="">`).join('');
+// Sarı iniş çemberinin borunun altında kalan iki çizgisi de yamayla açılır.
+$('#fix_leak').insertAdjacentHTML('afterend', '<svg id="landing-arc" width="55" height="52" aria-hidden="true"><path d="M34 52 L40 44 M44 40 L52 33" stroke="#ffdb47" stroke-width="5.6"/></svg>');
 const rz = ROCKET.zone;
 $('#zones').innerHTML = Object.entries(MODULES).map(([k, m]) =>
   `<div class="zone" id="z-${k}" style="left:${m.zone.x}px;top:${m.zone.y}px;width:${m.zone.w}px;height:${m.zone.h}px"></div>
@@ -75,8 +87,6 @@ $('#zones').innerHTML = Object.entries(MODULES).map(([k, m]) =>
       html += `<i style="left:${x}px;top:${y1 + (n % 2) * 4}px;color:${cols[n % 4]};animation-delay:${(n % 3) * 0.4}s"></i>`;
   $('#lights').innerHTML = html;
 }
-$('#bots').innerHTML = Object.entries(BOTS)
-  .map(([k, b]) => `<div class="bot" id="b-${k}" style="--c:${b.color};left:${b.dock.x}px;top:${b.dock.y}px"><div class="core"></div><b>${k}</b></div>`).join('');
 
 // ================= astronotlar =================
 // Sprite sheet: 0-3 yürüme (mesafeye bağlı), 4-7 bekleme/nefes (zamana bağlı).
@@ -89,10 +99,6 @@ function idleFrame(t) {
   for (const [f, d] of BREATH) { if (x < d) return f; x -= d; }
   return 4;
 }
-const spawnPoint = (role) => {
-  const [dx, dy] = SPAWN_OFFSETS[Math.max(0, ROLE_ORDER.indexOf(role))];
-  return { x: SPAWN.x + dx, y: SPAWN.y + dy };
-};
 const cleanName = (n) => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 14);
 const label = (p) => p.nick || CREW[p.role].name;
 function setNick(p, nick) {
@@ -106,7 +112,7 @@ function setNick(p, nick) {
 function addPlayer(id, role, isMe, nick) {
   if (players[id]) { setNick(players[id], nick); return players[id]; }
   const c = CREW[role];
-  const p = Object.assign(createPlayer(), spawnPoint(role), { id, role, isMe, tx: null, ty: null, nick: '' });
+  const p = Object.assign(createPlayer(), { id, role, isMe, tx: null, ty: null, nick: '' });
   const el = document.createElement('div');
   el.className = `walker${isMe ? ' me' : ''}`;
   el.style.cssText = `--w:${CFG.w}px;--h:${CFG.h}px;--c:${c.color}`;
@@ -116,7 +122,7 @@ function addPlayer(id, role, isMe, nick) {
   $('#players').appendChild(el);
   p.el = el;
   players[id] = p;
-  beam(p.x, p.y);
+  if (ui.started && P?.room !== 'depot') beam(p.x, p.y);
   setNick(p, nick);
   renderRoster();
   return p;
@@ -126,7 +132,28 @@ function removePlayer(id) {
   delete players[id];
   renderRoster();
 }
-function respawn(p) { Object.assign(p, spawnPoint(p.role), { moving: false }); beam(p.x, p.y); }
+function showRoomAfterReset() {
+  for (const p of Object.values(players)) Object.assign(p, SPAWN, { room: 'station', moving: false, tx: null, ty: null });
+  showRoom();
+  beam(SPAWN.x, SPAWN.y);
+}
+function showRoom(previousY) {
+  const inside = P.room === 'depot';
+  stage.classList.toggle('in-depot', inside);
+  box.setAttribute('aria-label', inside ? 'Depo haritası' : 'İstasyon haritası');
+  $('#puffs').replaceChildren();
+  stage.querySelectorAll('.beam').forEach(el => el.remove());
+  if (!reduced && previousY != null && $('#players').animate) {
+    $('#players').animate([{ transform: 'translateY(' + (previousY - P.y) + 'px)' },
+      { transform: 'translateY(0)' }], { duration: 280, easing: 'ease-out' });
+  }
+  renderHUD();
+}
+function receivePosition(p, q) {
+  const room = q.room === 'depot' ? 'depot' : 'station';
+  if (p.room !== room) Object.assign(p, { room, x: q.x, y: q.y });
+  Object.assign(p, { tx: q.x, ty: q.y, face: q.face, moving: q.moving, dist: q.dist });
+}
 function beam(x, y) {
   if (reduced) return;
   const b = document.createElement('div');
@@ -142,7 +169,7 @@ function drawWalker(o, dt) {
   const spr = o.el.children[1];
   spr.style.backgroundPositionX = `${-frame * CFG.w}px`;
   spr.style.transform = `scaleX(${o.face * CFG.face})`;
-  o.el.style.zIndex = Math.round(o.y);
+  o.el.style.zIndex = Math.round(o.y) + (o.isMe ? 1 : 0);
   if (o.moving && frame !== o.lastFrame && frame % 2 === 0 && !reduced) puff(o.x + (frame ? -6 : 6) * o.face, o.y - 2);
   o.lastFrame = frame;
 }
@@ -166,7 +193,7 @@ function renderRoster() {
 }
 
 // ================= ağ =================
-const posList = () => Object.values(players).map((p) => ({ id: p.id, role: p.role, nick: p.nick, x: Math.round(p.x), y: Math.round(p.y), face: p.face, moving: p.moving, dist: Math.round(p.dist) }));
+const posList = () => Object.values(players).map((p) => ({ id: p.id, role: p.role, nick: p.nick, room: p.room, x: Math.round(p.tx ?? p.x), y: Math.round(p.ty ?? p.y), face: p.face, moving: p.moving, dist: Math.round(p.dist) }));
 const ctl = () => ({ paused: ui.paused, fast: ui.fast, started: ui.started });
 function pushState() { if (session.mode === 'host') session.room.broadcast({ t: 'state', S, ctl: ctl() }); }
 
@@ -184,6 +211,7 @@ async function startHost() {
     },
     onLeave(id) {
       const role = roster.get(id);
+      E.releaseBag(S, id);
       roster.delete(id);
       removePlayer(id);
       if (role) toastAll('Ekip', `${players[id]?.nick || CREW[role].name} ayrıldı.`);
@@ -191,7 +219,7 @@ async function startHost() {
     onMsg(msg, from) {
       const p = players[from];
       if (p) p.seen = performance.now();
-      if (msg.t === 'pos' && p) Object.assign(p, { tx: msg.x, ty: msg.y, face: msg.face, moving: msg.moving, dist: msg.dist });
+      if (msg.t === 'pos' && p) receivePosition(p, msg);
       if (msg.t === 'act') doAction(msg.kind, msg.a, from);
       if (msg.t === 'name' && p) { setNick(p, msg.name); if (ui.started) toastAll('Ekip', `${label(p)} istasyona katıldı.`); }
     },
@@ -234,7 +262,7 @@ async function startClient(code) {
   }
   session.transport = session.link.transport;
   session.link.send({ t: 'name', name: session.name });
-  setInterval(() => P && session.link.send({ t: 'pos', x: Math.round(P.x), y: Math.round(P.y), face: P.face, moving: P.moving, dist: Math.round(P.dist) }), 66);
+  setInterval(() => P && session.link.send({ t: 'pos', room: P.room, x: Math.round(P.x), y: Math.round(P.y), face: P.face, moving: P.moving, dist: Math.round(P.dist) }), 66);
 }
 function clientMsg(msg) {
   if (msg.t === 'welcome') {
@@ -259,7 +287,7 @@ function clientMsg(msg) {
       if (q.id === session.me) continue;
       const p = players[q.id] || addPlayer(q.id, q.role, false, q.nick);
       setNick(p, q.nick);
-      Object.assign(p, { tx: q.x, ty: q.y, face: q.face, moving: q.moving, dist: q.dist });
+      receivePosition(p, q);
     }
     for (const id of Object.keys(players)) if (!seen.has(id) && id !== session.me) removePlayer(id);
   }
@@ -269,7 +297,7 @@ function clientMsg(msg) {
 }
 function applyCtl(c) {
   ui.paused = c.paused; ui.fast = c.fast;
-  if (c.started && !ui.started) { hideStory(); $('#lobby').hidden = true; }
+  if (c.started && !ui.started) { if (P) beam(SPAWN.x, SPAWN.y); hideStory(); $('#lobby').hidden = true; }
   ui.started = c.started;
   $('#pause-veil').hidden = !ui.paused;
 }
@@ -282,17 +310,21 @@ function act(kind, a = {}) {
 function doAction(kind, a, from) {
   let r = { ok: false, errors: ['Bilinmeyen işlem.'] };
   const who = players[from] ? label(players[from]) : CREW[from === session.me ? session.role : roster.get(from)]?.name;
+  if (['collect', 'search', 'take', 'return'].includes(kind)) {
+    const p = players[from];
+    const at = from === session.me ? p : { x: p?.tx, y: p?.ty };
+    r = p?.room === 'depot' && at && inZone(at, DEPOT, 20)
+      ? (kind === 'collect' ? E.collectPair(S, a.first, a.second)
+        : kind === 'search' ? E.searchDepot(S, a.part, a.moves)
+        : E.exchange(S, from, a.part, kind))
+      : { ok: false, errors: ['Depoya yaklaş.'] };
+  }
   if (kind === 'repair') {
     // devrenin beslediği hatları ev sahibi hesaplar, gönderilen sonuca güvenmez
     const plan = a.mod === 'power' ? { ...a.plan, lines: powerFlow(a.plan.cells || []).lines } : a.plan;
-    r = E.startRepair(S, a.mod, plan);
+    r = E.startRepair(S, a.mod, plan, from);
     if (r.ok && a.mod === 'power') S.circuit = copyCells(a.plan.cells);
   }
-  if (kind === 'scan') {
-    r = E.scan(S, a.mod);
-    if (r.ok) { S.scanning = a.mod; fastForward(SCAN.minutes, () => { S.scanning = null; pushState(); renderModal(); }); }
-  }
-  if (kind === 'recharge') r = E.recharge(S, a.bot);
   if (kind === 'verify') r = E.verify(S);
   if (kind === 'lines') {
     const { lines } = powerFlow(a.cells || []);
@@ -341,7 +373,7 @@ $('#panel-create').addEventListener('submit', (e) => { e.preventDefault(); remem
 $('#panel-join').addEventListener('submit', (e) => { e.preventDefault(); rememberName($('#name-join').value); startClient($('#join-code').value); });
 $('#join-code').addEventListener('input', (e) => { e.target.value = cleanCode(e.target.value); });
 if (params.get('oda')) { $('#join-code').value = cleanCode(params.get('oda')); showPanel('#panel-join'); }
-$('#btn-solo').onclick = () => {
+$('#howto-solo').onclick = $('#btn-solo').onclick = () => {
   rememberName($('#name-create').value || $('#name-join').value);
   session.mode = 'solo'; session.me = 'solo';
   $('#home').hidden = true;
@@ -379,6 +411,7 @@ function hideStory() { clearInterval(storyTimer); $('#story').hidden = true; }
 function endStory() {
   if ($('#story').hidden) return;
   hideStory();
+  beam(SPAWN.x, SPAWN.y);
   if (session.mode === 'solo') ui.started = true;
   else act('start');
   renderAll(true);
@@ -435,7 +468,11 @@ function openLobby() {
   $('#lobby-code').textContent = session.code;
   if (ui.started) $('#lobby-note').textContent = '';
   else if (session.mode === 'client') $('#lobby-note').textContent = 'Odayı kuran görevi başlatınca hikâye başlayacak.';
-  $('#lobby-url').textContent = joinUrl();
+  const sameDevice = useLocal() || (netInfo.transport === 'ws' && !netInfo.lan.length &&
+    /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname));
+  $('#lobby-url').textContent = sameDevice ? 'Bu oda yalnızca bu cihazda açık. Diğer oyuncular için Wi-Fi adresinden oda kur.' : joinUrl();
+  $('#copy-url').hidden = $('#lobby-qr').hidden = sameDevice;
+  $('#copy-url').textContent = 'Bağlantıyı kopyala';
   $('#lobby-close').hidden = !ui.started;
   $('#btn-begin').hidden = session.mode !== 'host' || ui.started;
   try {
@@ -454,7 +491,11 @@ $('#btn-begin').onclick = () => {
 };
 $('#copy-url').onclick = async () => {
   try { await navigator.clipboard.writeText(joinUrl()); $('#copy-url').textContent = 'Kopyalandı'; }
-  catch { $('#copy-url').textContent = 'Kopyalanamadı, adresi elle seçin'; }
+  catch {
+    const selection = window.getSelection();
+    selection.selectAllChildren($('#lobby-url'));
+    $('#copy-url').textContent = 'Adres seçildi · Ctrl+C ile kopyala';
+  }
 };
 
 // ================= bildirimler =================
@@ -509,16 +550,26 @@ addEventListener('blur', () => Object.keys(keys).forEach((k) => (keys[k] = false
 const setBtn = (sel, on) => $(sel).setAttribute('aria-pressed', String(on));
 function togglePause() { ui.paused = !ui.paused; setBtn('#btn-pause', ui.paused); $('#pause-veil').hidden = !ui.paused; pushState(); }
 function toggleFast() { ui.fast = !ui.fast; setBtn('#btn-fast', ui.fast); pushState(); }
-function toggleDrawer(force) {
-  ui.drawer = force ?? !ui.drawer;
+function toggleDrawer(force, page = 'board') {
+  ui.drawer = force ?? (ui.drawer === page ? false : page);
+  if (ui.drawer === true) ui.drawer = page;
+  const inventoryOpen = ui.drawer === 'inventory';
   $('#drawer').hidden = !ui.drawer;
-  $('#btn-panel').setAttribute('aria-expanded', String(ui.drawer));
-  $('#go-chip').setAttribute('aria-expanded', String(ui.drawer));
+  $('#drawer').setAttribute('aria-label', inventoryOpen ? 'Envanter' : 'Görev panosu');
+  $('.drawer-head h2').textContent = inventoryOpen ? 'Envanter' : 'Görev panosu';
+  $('#drawer').querySelectorAll('.card').forEach(card => {
+    card.hidden = (card.id === 'inventory') !== inventoryOpen;
+  });
+  for (const id of ['#btn-panel','#board-chip','#go-chip','#bag-chip']) {
+    $(id).setAttribute('aria-expanded', String(ui.drawer === (id === '#bag-chip' ? 'inventory' : 'board')));
+  }
   if (ui.drawer) renderAll(true);
 }
 $('#btn-pause').onclick = togglePause;
 $('#btn-fast').onclick = toggleFast;
 $('#btn-panel').onclick = () => toggleDrawer();
+$('#board-chip').onclick = () => toggleDrawer();
+$('#bag-chip').onclick = () => toggleDrawer(undefined, 'inventory');
 $('#go-chip').onclick = () => toggleDrawer(true);
 $('#drawer-close').onclick = () => toggleDrawer(false);
 $('#btn-reset').onclick = () => {
@@ -533,11 +584,13 @@ $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') clos
 // ================= hedefler =================
 const inZone = (p, z, pad = 0) => p.x >= z.x - pad && p.x <= z.x + z.w + pad && p.y >= z.y - pad && p.y <= z.y + z.h + pad;
 function inRange(t) {
+  if (P.room === 'depot') return t.type === 'depot' && inZone(P, DEPOT);
+  if (t.type === 'depot') return false;
   if (t.type === 'mod') return inZone(P, MODULES[t.key].zone, 18);
   return Math.hypot(P.x - rz.cx, P.y - rz.cy) < rz.r + 30;
 }
 function nearTarget() {
-  const all = [...Object.keys(MODULES).map((key) => ({ type: 'mod', key })), { type: 'rocket' }];
+  const all = [...Object.keys(MODULES).map((key) => ({ type: 'mod', key })), { type: 'depot' }, { type: 'rocket' }];
   return all.find(inRange) || null;
 }
 
@@ -563,67 +616,281 @@ function renderModal() {
   disposePuzzle?.();
   disposePuzzle = null;
   if (!ui.modal) return;
+  if (ui.modal.type === 'depot') return renderDepot();
   if (ui.modal.type === 'mod') renderModule(ui.modal.key);
   else renderRocket();
 }
 const list = (arr, cls) => (arr.length ? `<ul class="${cls}">${arr.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
 
+const hint = text => '<p class="task-hint"><b>İpucu</b> ' + text + '</p>';
+function partIcon(key) {
+  const art = {
+    sigorta: '<g transform="rotate(35 24 24)"><rect x="16" y="5" width="16" height="38" rx="3" fill="#badfff"/><path d="M18 9H30M18 39H30" stroke="#5578bd" stroke-width="6"/><path d="M26 14L20 25H27L21 34" stroke="#dc6a00"/></g>',
+    kablo: '<path stroke="#ff9944" stroke-width="6" d="M6 7V27A13 13 0 1 0 32 27V19A7 7 0 0 0 18 19V26A12 12 0 0 0 42 26V8"/><path d="M6 5V12M42 5V12" stroke-width="8" stroke="#ffe47b"/>',
+    conta: '<circle cx="24" cy="24" r="15" stroke="#48d6ff" stroke-width="10"/><path d="M10 20Q14 8 27 10" stroke="white"/>',
+    valf: '<path d="M4 28H44V39H4ZM20 16H28V28H20Z" fill="#b8c6e8"/><path d="M8 11H40M8 24V43M40 24V43" stroke="#ff6780" stroke-width="7"/>',
+    jiroskop: '<circle cx="24" cy="24" r="19" stroke="#d7a2ff"/><ellipse cx="24" cy="24" rx="9" ry="19" transform="rotate(40 24 24)" stroke="#966bff"/><circle cx="24" cy="24" r="6" fill="#ffe178"/>',
+  };
+  return '<svg viewBox="0 0 48 48" fill="none" stroke="#d8f5ff" stroke-width="3" aria-hidden="true">' + art[key] + '</svg>';
+}
+
+const myBag = () => E.bagOf(S, session.me);
+const glyph = paths => '<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round">' + paths + '</svg>';
+const crateIcon = glyph('<path d="M3 9L16 3L29 9V24L16 30L3 24ZM3 9L16 15L29 9M16 15V30M10 6L23 12V18"/>');
+const bagIcon = glyph('<rect x="5" y="7" width="22" height="22" rx="5"/><path d="M11 7V3H21V7M9 25V17H23V25ZM11 12H21"/>');
+const moduleIcons = {
+  power: glyph('<path fill="#ffcb58" stroke="#ffcb58" d="M18 3L6 18H15L13 29L26 13H17Z"/>'),
+  life: glyph('<path stroke="#68e8ff" d="M10 3H22V8H10ZM8 9H24V29H8Z"/><text x="9" y="23" fill="#68e8ff" stroke="none" font-size="11">O₂</text>'),
+  nav: glyph('<g stroke="#c396ff"><circle cx="16" cy="16" r="13"/><path d="M16 5L24 24L16 20L8 24Z"/></g>'),
+};
+function partStatus(k) {
+  const owner = Object.values(players).find(p => E.bagOf(S, p.id).includes(k));
+  if (owner && owner.id !== session.me && E.available(S,k) === 0) {
+    return '<small>' + esc(label(owner)) + ' taşıyor</small>';
+  }
+  return '';
+}
+function supplyBoard() {
+  const bag = myBag();
+  return `<div class="supply-title">${crateIcon} Depodan gerekenler</div>
+    <div class="supply-list">${Object.entries(MODULES).map(([key,m]) =>
+      `<div class="supply-row"><strong>${moduleIcons[key]}${m.short}</strong>
+      ${S.modules[key].status !== 'broken' ? '<span>✓ ' + E.statusText(S.modules[key].status) + '</span>' :
+        Object.keys(m.needs).map(k => `<span class="${bag.includes(k) ? 'packed' : ''}">${partIcon(k)}${bag.includes(k) ? '✓ ' : ''}<i>${STOCK[k].label}</i></span>`).join('')}
+      </div>`).join('')}</div>`;
+}
+function inventory() {
+  const bag = myBag();
+  const group = (title, keys, empty) => `<div class="inv-group"><h3>${title}</h3>${keys.map(k =>
+    `<div>${partIcon(k)}${STOCK[k].label}${partStatus(k)}</div>`
+  ).join('') || '<small>' + empty + '</small>'}</div>`;
+  const stock = Object.keys(STOCK).filter(k => !bag.includes(k));
+  const ready = stock.filter(k => E.available(S,k) > 0);
+  const locked = stock.filter(k => !S.depot.found.includes(k));
+  const gone = stock.filter(k => S.depot.found.includes(k) && !S.stock[k]);
+  const carried = stock.filter(k => S.stock[k] && !E.available(S,k));
+  const search = locked.filter(k => STOCK[k].search);
+  const pairs = locked.filter(k => !STOCK[k].search);
+  return group('Çantam · ' + bag.length + '/2', bag, 'Çantan boş.') +
+    group('Depoda hazır', ready, 'Şu anda hazır parça yok.') +
+    (pairs.length ? group('Kartları eşleştir', pairs) : '') +
+    (search.length ? group('Çekmecede ara', search) : '') +
+    (carried.length ? group('Ekipte', carried) : '') +
+    (gone.length ? group('Kullanıldı', gone) : '') +
+    '<small>Parçaları depodaki sandıktan alıp bırakabilirsin.</small>';
+}
+function depotSignature() {
+  return JSON.stringify([S.depot.found, S.stock, S.bags, S.modules]);
+}
+
+// İki kat eşya. Bir kutu kaydığında altında kalan iki nesne erişilebilir olur.
+const clutter = [
+  ['Telsiz', '<path d="M29 26V5" stroke-width="6"/><rect x="22" y="22" width="56" height="70" rx="8" fill="#43567b"/><path d="M33 33H67V51H33Z" fill="#7ffac2"/><path d="M34 62H66M34 72H66M34 82H55"/>'],
+  ['Defter', '<rect x="18" y="12" width="64" height="76" rx="6" fill="#af5265"/><path d="M30 12V88M40 32H71V49H40Z" fill="#ffedc4"/><path d="M11 30H24M11 50H24M11 70H24" stroke="#badbff"/>'],
+  ['Pil', '<path d="M38 16V7H62V16" fill="#afc7ed"/><rect x="24" y="16" width="52" height="76" rx="6" fill="#277982"/><path d="M24 37H76V22H24Z" fill="#a6f6df"/><path d="M54 44L37 65H49L46 81L63 58H51Z" stroke="none" fill="#ffdc6b"/>'],
+  ['Konserve', '<rect x="20" y="12" width="60" height="76" rx="9" fill="#aec0d8"/><path d="M20 26H80V73H20Z" fill="#ca6249"/><circle cx="50" cy="50" r="15" fill="#ffdd84"/><path d="M26 18H74M26 81H74"/>'],
+  ['Disket', '<path d="M12 10H74L88 24V89H12Z" fill="#675cbd"/><path d="M29 10H69V40H29ZM24 88V53H76V88" fill="#dbe6ff"/><path d="M56 16V34M33 64H67M33 75H57"/>'],
+  ['Saat', '<path d="M34 4H66V96H34Z" fill="#986347"/><circle cx="50" cy="50" r="33" fill="#b7d5f1"/><circle cx="50" cy="50" r="26" fill="#253459"/><path d="M50 30V50L63 56" stroke="#a9efec"/>'],
+  ['Paket', '<path d="M10 17H90V84H10Z" fill="#ba814f"/><path d="M41 17H59V84H41Z" fill="#f7d483"/><path d="M18 26H35V42H18Z" fill="white"/>'],
+  ['Kamera', '<path d="M8 25H32L39 16H61L68 25H92V82H8Z" fill="#536180"/><circle cx="50" cy="54" r="25" fill="#a3c7e8"/><circle cx="50" cy="54" r="17" fill="#234282"/><path d="M40 51L48 44M73 35H83" stroke="#84efff"/>']
+];
+function junkIcon(id) {
+  if (id < 8) return '<svg viewBox="0 0 100 100" fill="none" stroke="#101730" stroke-width="4" stroke-linejoin="round">' + clutter[id][1] + '</svg>';
+  return `<svg viewBox="0 0 204 100" stroke="#10182e" stroke-width="4" stroke-linejoin="round">
+    <path d="M5 14L15 4H189L199 14V86L189 96H15L5 86Z" fill="#475881"/>
+    <path d="M12 18L20 11H184L192 18V77H12Z" fill="#7586ad"/>
+    <path d="M16 24H188V67H16Z" fill="#273757"/>
+    <path d="M22 35H182M22 46H182M22 57H182" stroke="#495c81" stroke-width="6"/>
+    <path d="M31 5H51V95H31ZM153 5H173V95H153Z" fill="${['#efb455','#50babb','#ad85db','#df805b'][id-8]}"/>
+    <path d="M26 37H56V62H26ZM148 37H178V62H148Z" fill="#a3b7cc"/>
+    <path d="M77 30H127V62H77Z" fill="#d3dbe3"/><path d="M84 40H120M84 50H104"/>
+  </svg>`;
+}
+function renderSearch(part) {
+  const moves = ui.cache.searches[part] ??= [];
+  const target = S.depot.hidden[part];
+  const label = STOCK[part].label;
+  body.innerHTML = `<div class="solo-task rummage">
+    <h2 id="dlg-title">${partIcon(part)} ${label}</h2>
+    ${hint('Kutuları ve altlarındaki eşyaları sürükleyerek it. Aradığın parçayı görünce üzerine bas.')}
+    <div class="tray-floor"></div>
+    <div class="actions"><button class="ghost-btn" id="back-to-stock">Depoya dön</button>
+      <span id="search-note" role="status"></span></div></div>`;
+  const tray = $('.tray-floor');
+  $('#back-to-stock').onclick = () => { ui.modal.search = null; renderModal(); };
+  const piece = document.createElement('button');
+  piece.className = 'uncovered';
+  piece.style.gridArea = (1 + Math.floor(target / 4)) + ' / ' + (1 + target % 4);
+  piece.innerHTML = partIcon(part);
+  piece.setAttribute('aria-label', label + ' bul');
+  piece.onclick = () => act('search', { part, moves: [...moves] });
+  tray.appendChild(piece);
+  const objects = [];
+  function reveal() {
+    const cleared = E.clearedSlots(moves);
+    piece.hidden = !cleared.has(target);
+    $('#search-note').textContent = piece.hidden ? 'Aranan parça · ' + label : 'Buldun! Parçaya bas.';
+    objects.forEach((b,i) => {
+      b.hidden = cleared.has(i) || (i < 8 && !cleared.has(8 + Math.floor(i/2)));
+    });
+  }
+  for (let i = 0; i < 12; i++) {
+    const b = document.createElement('button');
+    const slot = i < 8 ? i : (i-8)*2;
+    b.className = 'junk';
+    b.style.gridRow = 1 + Math.floor(slot/4);
+    b.style.gridColumn = (1 + slot%4) + ' / span ' + (i < 8 ? 1 : 2);
+    b.setAttribute('aria-label', (i < 8 ? clutter[i][0] : 'Kutu') + ' it');
+    b.innerHTML = junkIcon(i);
+    tray.appendChild(b);
+    objects.push(b);
+    let drag;
+    function shove(x,y) {
+      if (b.hidden) return;
+      moves.push(i);
+      const ghost = b.cloneNode(true);
+      ghost.disabled = true;
+      ghost.setAttribute('aria-hidden','true');
+      tray.appendChild(ghost);
+      reveal();
+      const length = Math.hypot(x,y);
+      if (!reduced && ghost.animate) {
+        const end = 'translate(' + x/length*tray.clientWidth + 'px,' + y/length*tray.clientWidth + 'px) rotate(18deg)';
+        ghost.animate([{transform: b.style.transform || 'none'}, {transform:end}], {duration:310,easing:'ease-out'}).onfinish = () => ghost.remove();
+      } else ghost.remove();
+      if (!piece.hidden) piece.focus({preventScroll:true});
+    }
+    b.onpointerdown = e => {
+      if (drag || e.button !== 0) return;
+      b.setPointerCapture(e.pointerId);
+      drag = { x:e.clientX, y:e.clientY, id:e.pointerId };
+    };
+    b.onpointermove = e => {
+      if (drag?.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      b.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      if (Math.hypot(dx,dy) >= Math.max(18,tray.clientWidth*.085)) {
+        drag = null;
+        shove(dx,dy);
+      }
+    };
+    b.onlostpointercapture = b.onpointercancel = b.onpointerup = () => { drag = null; b.style.transform = ''; };
+    b.onkeydown = e => {
+      const dir = { ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1] }[e.key];
+      if (dir && !e.repeat) { e.preventDefault(); shove(...dir); }
+    };
+  }
+  reveal();
+}
+
+function renderDepot() {
+  const { cards, found } = S.depot;
+  ui.sig.modal = depotSignature();
+  if (ui.modal.search && !found.includes(ui.modal.search)) return renderSearch(ui.modal.search);
+  ui.modal.search = null;
+  const bag = myBag();
+  body.innerHTML = `<h2 id="dlg-title">Parça deposu</h2>
+    ${hint('Kartları eşleştir veya Ara’ya basıp çekmeceyi karıştır. Bulduğun parçayı Al ile çantana koy.')}
+    <div class="supply-depot">
+      <div>
+        <div class="memory">${cards.map((key, i) =>
+          `<button data-card="${i}" ${found.includes(key) ? 'class="taken" disabled' : ''}></button>`
+        ).join('')}</div>
+        <div class="shelves">${Object.keys(STOCK).map(k => {
+          const held = bag.includes(k), open = found.includes(k), empty = !E.available(S,k);
+          const search = !open && STOCK[k].search;
+          const label = held ? 'Bırak' : search ? 'Ara' : !open ? 'Kart' : !S.stock[k] ? 'Kullanıldı' : empty ? 'Ekipte' : 'Al';
+          return `<button data-part-id="${k}" class="${held ? 'held' : search ? 'searchable' : ''}" ${!held && !search && (!open || empty || bag.length >= 2) ? 'disabled' : ''}>
+            ${partIcon(k)}<span>${STOCK[k].label}</span><b>${label}</b></button>`;
+        }).join('')}</div>
+      </div>
+      <div>
+        <div class="depot-tabs">
+          <button data-page="board">Pano</button><button data-page="inventory">Envanter</button>
+        </div>
+        <div id="depot-info"></div>
+        <p class="bag-note">${bag.length && !Object.keys(MODULES).some(k => S.modules[k].status === 'broken' && !E.extraParts(S,k,session.me).length) ?
+          'Parçalar aynı göreve ait değil veya görev bitti. Fazla parçayı bırak.' : 'İstasyona dönmek için yukarı yürü.'}</p>
+        <button id="leave-depot" class="primary">Sandığı kapat</button>
+      </div>
+    </div>`;
+  const selectPage = page => {
+    ui.modal.page = page;
+    body.querySelectorAll('[data-page]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.page === page)));
+    $('#depot-info').innerHTML = page === 'inventory' ? inventory() : supplyBoard();
+  };
+  body.querySelectorAll('[data-page]').forEach(b => b.onclick = () => selectPage(b.dataset.page));
+  selectPage(ui.modal.page || 'board');
+  $('#leave-depot').onclick = closeModal;
+  body.querySelectorAll('[data-part-id]').forEach(button => {
+    const part = button.dataset.partId;
+    button.onclick = () => {
+      if (STOCK[part].search && !found.includes(part)) {
+        ui.modal.search = part;
+        renderModal();
+      } else act(bag.includes(part) ? 'return' : 'take', { part });
+    };
+  });
+  const buttons = [...body.querySelectorAll('[data-card]')];
+  let first = null, locked = false, timer;
+  function flip(i, open) {
+    const key = cards[i], b = buttons[i];
+    b.classList.toggle('revealed', open);
+    b.setAttribute('aria-label', open ? STOCK[key].label : 'Kapalı kart ' + (i + 1));
+    b.innerHTML = open ? partIcon(key) + '<span>' + STOCK[key].label + '</span>' : '?';
+  }
+  buttons.forEach((b, i) => {
+    flip(i, b.disabled);
+    b.onclick = () => {
+      if (locked || first === i || b.disabled) return;
+      flip(i, true);
+      if (first === null) { first = i; return; }
+      locked = true;
+      if (cards[first] === cards[i]) {
+        const pair = { first, second: i };
+        timer = setTimeout(() => renderModal(), 1800);
+        act('collect', pair);
+      } else {
+        timer = setTimeout(() => {
+          flip(first, false); flip(i, false);
+          first = null; locked = false;
+        }, 750);
+      }
+    };
+  });
+  disposePuzzle = () => clearTimeout(timer);
+}
+
 function renderModule(k) {
   const m = MODULES[k], st = S.modules[k], plan = ui.plans[k];
-  const busyBot = Object.entries(S.bots).find(([, b]) => b.task && b.task.target === k);
-  const scanChk = E.checkScan(S, k);
-  if (m.auto && st.status === 'broken') {
-    plan.bot = Object.keys(BOTS).find((b) => BOTS[b].skill === m.skill);
-    plan.parts = { ...m.needs };
-  }
-  const head = k === 'life' && st.status === 'broken'
+  const job = S.jobs[k];
+  if (st.status === 'broken') plan.parts = { ...m.needs };
+  const title = k === 'life' && st.status === 'broken'
     ? '<h2 id="dlg-title">O₂</h2>'
     : `
     <h2 id="dlg-title">${m.name}</h2>
     <p class="sub"><span class="pill ${st.status}">${E.statusText(st.status)}</span></p>`;
-  const diag = `
-    <div>
-      <table class="sens"><tbody>${m.sensors.map(([n, v, c]) => `<tr><td>${n}</td><td class="${c}">${v}</td></tr>`).join('')}</tbody></table>
-      ${st.scanned
-        ? `<p class="cause">${m.cause}</p>`
-        : `<div class="actions"><button class="ghost-btn" id="do-scan" ${scanChk.ok && S.scanning !== k ? '' : 'disabled'}>${S.scanning === k ? 'Taranıyor…' : `Tara · ${SCAN.minutes} dk`}</button></div>`}
-    </div>`;
-  let planHtml;
-  if (st.status === 'repairing' && busyBot) {
-    const t = busyBot[1].task;
-    planHtml = `<div><p>${busyBot[0]} · <b id="left-min">${Math.ceil(t.left)} dk</b></p></div>`;
-  } else if (st.status === 'fixed') {
-    planHtml = `<div>
-      ${k === 'power' ? '<div id="pz"></div><div class="actions"><button class="primary" id="apply-lines">Uygula · 5 dk</button></div>' : ''}</div>`;
-  } else if (m.auto) {
-    planHtml = '<div><div id="pz"></div><div id="sum"></div></div>';
-  } else {
-    const selection = `<div>
-      <h3>Robot</h3>
-      <div class="botpick">${Object.entries(BOTS).map(([bk, b]) => {
-        const bs = S.bots[bk];
-        return `<button data-bot="${bk}" style="--c:${b.color}" aria-pressed="${plan.bot === bk}">
-          <b>${bk}</b>${b.skillLabel}<br>${bs.task ? 'görevde' : `${Math.floor(bs.battery)}/${b.max}`}</button>`;
-      }).join('')}</div>
-      <h3>Parçalar</h3>
-      <div class="parts">${Object.entries(STOCK).map(([pk, p]) => `
-        <label class="${S.stock[pk] ? '' : 'zero'}"><input type="checkbox" data-part="${pk}" ${plan.parts[pk] ? 'checked' : ''} ${S.stock[pk] ? '' : 'disabled'}>
-        ${p.label} <small>(${S.stock[pk]})</small></label>`).join('')}</div>
-    </div>`;
-    const procedure = `<div>
-      <div id="pz"></div>
-      <div class="summary" id="sum"></div>
-    </div>`;
-    planHtml = `<div class="cols">${diag}<div>${selection}${procedure}</div></div>`;
+  const head = title + (st.status === 'broken' || (k === 'power' && st.status === 'fixed')
+    ? hint(st.status === 'fixed' ? 'Hatları düzenle ve Uygula’ya bas.' : m.hint) : '');
+  const missing = E.missingParts(S, k, session.me);
+  const extra = E.extraParts(S, k, session.me);
+  if (st.status === 'broken' && (missing.length || extra.length)) {
+    body.innerHTML = head + '<div class="solo-task missing">' +
+      (extra.length ? '<h3>Depoya bırak</h3>' + extra.map(id => '<span>' + partIcon(id) + STOCK[id].label + '</span>').join('') : '') +
+      (missing.length ? '<h3>Depodan al</h3>' : '') +
+      missing.map(id => '<span>' + partIcon(id) + STOCK[id].label + '</span>').join('') +
+      '<p>Yeşil yoldan aşağı yürü. Depoda malzeme sandığını E ile aç.</p></div>';
+    return;
   }
-  body.innerHTML = head + (m.auto || st.status !== 'broken'
-    ? `<div class="solo-task">${planHtml}</div>`
-    : planHtml);
-
-  $('#do-scan')?.addEventListener('click', () => {
-    $('#do-scan').disabled = true; $('#do-scan').textContent = 'Taranıyor…';
-    act('scan', { mod: k });
-  });
+  let planHtml;
+  if (job) {
+    planHtml = '<p>Onarım sürüyor · <b id="left-min">' + Math.ceil(job.left) + ' dk</b></p>';
+  } else if (st.status === 'fixed') {
+    planHtml = k === 'power' ? '<div id="pz"></div><div class="actions"><button class="primary" id="apply-lines">Uygula · 5 dk</button></div>' : '';
+  } else {
+    planHtml = '<div id="pz"></div><div id="sum"></div>';
+  }
+  body.innerHTML = head + '<div class="solo-task">' + planHtml + '</div>';
   const pz = $('#pz');
   if (pz) {
     const onChange = (ok, data) => { plan.puzzleOk = ok; if (data.lines) plan.lines = data.lines; updateSummary(k); const ap = $('#apply-lines'); if (ap) ap.disabled = !ok; };
@@ -632,17 +899,11 @@ function renderModule(k) {
       // İstasyondaki devre ortaktır (S.circuit). Yalnızca değiştiğinde yüklenir ki yarım kalan düzenleme silinmesin.
       const sig = JSON.stringify(S.circuit);
       if (st.status === 'fixed' && S.circuit && pw.loaded !== sig) { pw.circuit.cells = copyCells(S.circuit); pw.loaded = sig; }
-      powerPuzzle(pz, { circuit: pw.circuit }, onChange);
+      disposePuzzle = powerPuzzle(pz, pw, onChange, st.status === 'broken');
     }
     if (m.puzzle === 'oxygen') disposePuzzle = oxygenPuzzle(pz, ui.cache.life, onChange);
-    if (m.puzzle === 'calib') calibPuzzle(pz, { calib: ui.cache.nav.calib }, onChange);
+    if (m.puzzle === 'calib') disposePuzzle = calibPuzzle(pz, ui.cache.nav, onChange);
   }
-  body.querySelectorAll('[data-bot]').forEach((b) => b.addEventListener('click', () => {
-    plan.bot = plan.bot === b.dataset.bot ? null : b.dataset.bot;
-    body.querySelectorAll('[data-bot]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.bot === plan.bot)));
-    updateSummary(k);
-  }));
-  body.querySelectorAll('[data-part]').forEach((c) => c.addEventListener('change', () => { plan.parts[c.dataset.part] = c.checked; updateSummary(k); }));
   $('#apply-lines')?.addEventListener('click', () => {
     if (!E.checkLines(plan.lines).length) act('lines', { cells: copyCells(ui.cache.power.circuit.cells) });
   });
@@ -655,18 +916,17 @@ function updateSummary(k) {
   const full = { ...plan, lines: plan.lines || S.lines };
   if (k === 'life') full.tanks = ui.cache.life;
   if (k === 'power') full.cells = copyCells(ui.cache.power.circuit.cells);
-  const chk = E.checkRepair(S, k, full);
+  const chk = E.checkRepair(S, k, full, session.me);
   const start = () => {
     const r = act('repair', { mod: k, plan: full });
     if (!r.ok) return;
-    ui.plans[k] = { bot: null, parts: {}, puzzleOk: plan.puzzleOk, lines: plan.lines };
+    ui.plans[k] = { parts: {}, puzzleOk: plan.puzzleOk, lines: plan.lines };
     closeModal();
     renderAll(true);
   };
-  // O₂ göstergeleri hazır olana kadar yalnızca tüpler ve vana görünür.
-  if (k === 'life' && !E.oxygenReady(full.tanks)) { el.replaceChildren(); return; }
+  if (k === 'power' && !plan.puzzleOk) { el.replaceChildren(); return; }
+  if ((k === 'life' && !E.oxygenReady(full.tanks)) || (k === 'nav' && !plan.puzzleOk)) { el.replaceChildren(); return; }
   const errors = k === 'power' ? chk.errors.filter(x => !E.checkLines(full.lines).includes(x)) : chk.errors;
-  const bot = Object.keys(BOTS).find(b => BOTS[b].skill === m.skill);
   el.innerHTML = `
     ${list(errors.slice(0, 1), 'errs')}
     <div class="actions">
@@ -674,48 +934,21 @@ function updateSummary(k) {
       ${k === 'life' ? '' : '<span class="note">' + m.minutes + ' dk</span>'}
     </div>`;
   $('#go').onclick = start;
-  offerRecharge(el, bot, m.battery);
 }
 
-function offerRecharge(el, key, cost) {
-  if (S.bots[key].battery >= cost || !E.botFree(S, key)) return;
-  const check = E.checkRecharge(S, key);
-  const button = document.createElement('button');
-  button.className = 'ghost-btn';
-  button.textContent = key + ' · Şarj';
-  button.disabled = !check.ok;
-  button.title = check.errors[0] || '+' + RECHARGE.battery + ' · ' + RECHARGE.minutes + ' dk';
-  button.onclick = () => { if (act('recharge', { bot: key }).ok) closeModal(); };
-  el.querySelector('.actions').append(button);
-}
 function renderRocket() {
   const checks = E.launchChecks(S);
   const vchk = E.checkVerify(S);
   const ok = E.canLaunch(S);
   const why = E.allFixed(S) && !S.verified && !S.verifying ? vchk.errors.slice(0, 1) : [];
   body.innerHTML = `<h2 id="dlg-title">Dönüş kapsülü</h2>
+    ${hint(S.verified ? "Kapsül dolunca Kalkış’a bas." : "Üç modülü onar, ardından son kontrolü başlat.")}
     <ul class="checks slim">${checks.map((c) => `<li class="${c.ok ? 'ok' : ''}"><span>${c.label}</span><em>${c.detail}</em></li>`).join('')}</ul>
     ${list(why, 'errs')}
     <div class="actions"><button class="ghost-btn" id="do-verify" ${vchk.ok ? '' : 'disabled'}>Son kontrol · ${ROCKET.verify.minutes} dk</button>
     <button class="primary go" id="do-launch" ${ok ? '' : 'disabled'}>Kalkış</button></div>`;
-  if (!S.verified) offerRecharge(body, 'SCOUT', ROCKET.verify.battery);
   $('#do-verify').onclick = () => act('verify');
   $('#do-launch').onclick = () => act('launch');
-}
-
-// ================= botlar =================
-const zoneCenter = (k) => { const z = MODULES[k].zone; return { x: z.x + z.w / 2, y: z.y + z.h / 2 }; };
-function syncBots() {
-  for (const [k, b] of Object.entries(S.bots)) {
-    const el = $(`#b-${k}`);
-    const t = b.task;
-    let p = BOTS[k].dock;
-    if (t?.kind === 'repair') { const c = zoneCenter(t.target); p = { x: c.x + { SPARK: -26, PATCH: 0, SCOUT: 26 }[k], y: c.y - 10 }; }
-    if (t?.kind === 'verify') p = { x: rz.cx + 70, y: rz.cy + 60 };
-    if (k === 'SCOUT' && S.scanning) { const c = zoneCenter(S.scanning); p = { x: c.x + 26, y: c.y - 10 }; }
-    el.classList.toggle('work', !!t || (k === 'SCOUT' && !!S.scanning));
-    el.style.left = `${p.x}px`; el.style.top = `${p.y}px`;
-  }
 }
 
 // ================= HUD ve görev paneli =================
@@ -735,7 +968,11 @@ function renderProgress() {
     if (bar.value !== done) bar.value = done;
   }
   setIfChanged('#go-count', count);
+  setIfChanged('#board-chip', crateIcon + ' Pano');
+  setIfChanged('#bag-chip', bagIcon + ' Envanter ' + myBag().length + '/2');
   if (!ui.drawer) return;
+  if (ui.drawer === 'inventory') { setIfChanged('#inventory', inventory()); return; }
+  setIfChanged('#supply-board', supplyBoard());
   setIfChanged('#progress-count', count);
   setIfChanged('#remaining-tasks', pending.map(t =>
     `<li class="${t.active ? 'active' : ''}">${esc(t.label)}${t.active ? '<small>Sürüyor</small>' : ''}</li>`
@@ -744,20 +981,28 @@ function renderProgress() {
 function renderHUD() {
   if (!S) return;
   const left = E.remaining(S);
-  $('#left').textContent = E.hm(left);
-  $('#left').classList.toggle('warn', left < 60);
+  const bar = $('#left');
+  const fraction = Math.max(0, Math.min(1, left / SIM.TOTAL_MIN));
+  bar.value = fraction;
+  bar.style.setProperty('--time-color', 'hsl(' + (120 * fraction + 48 * Math.max(0, fraction - .5)) + ', 90%, 58%)');
+  bar.setAttribute('aria-valuetext', E.hm(left));
   renderProgress();
-  const n = E.nova(S);
-  $('#nova-text').textContent = n.text;
+  const depot = $('#t-depot');
+  depot.textContent = 'Depo · ' + S.depot.found.length + '/' + Object.keys(STOCK).length;
+  depot.className = 'tag ' + (E.depotComplete(S) ? 'fixed' : 'repairing');
+  const n = E.nova(S, session.me);
+  $('#nova-text').textContent = P?.room === 'depot'
+    ? (myBag().length && n.target !== 'depot' ? 'İstasyona dönmek için yukarı yürü.' : 'Sandık aşağıda. E ile aç, parçalarını al.')
+    : n.text;
 
   for (const [k, m] of Object.entries(MODULES)) {
     const st = S.modules[k].status;
     $(`#z-${k}`).className = `zone ${st}`;
-    const b = Object.entries(S.bots).find(([, x]) => x.task && x.task.target === k);
-    const pct = b ? (1 - b[1].task.left / b[1].task.total) * 100 : 0;
-    setIfChanged(`#t-${k}`, `${m.short}<span class="sr"> · ${E.statusText(st)}</span>${b ? `<span class="pb"><i style="width:${pct.toFixed(0)}%"></i></span>` : ''}`);
+    const job = S.jobs[k];
+    const pct = job ? (1 - job.left / job.total) * 100 : 0;
+    setIfChanged(`#t-${k}`, `${m.short}<span class="sr"> · ${E.statusText(st)}</span>${job ? `<span class="pb"><i style="width:${pct.toFixed(0)}%"></i></span>` : ''}`);
     $(`#t-${k}`).className = `tag ${st}`;
-    for (const p of m.fix) showPatch(p, st === 'fixed');
+    for (const p of m.fix) showPatch(p, st === 'fixed', st === 'repairing');
   }
   const rs = S.verified ? 'fixed' : E.allFixed(S) ? 'repairing' : 'broken';
   $('#z-rocket').className = `zone round ${rs}`;
@@ -765,22 +1010,26 @@ function renderHUD() {
   setIfChanged('#t-rocket', `Kapsül<span class="sr"> · ${E.canLaunch(S) ? 'kalkışa hazır' : 'kalkış kilitli'}</span>`);
   showPatch('fix_light', S.verified);
   $('#lights').classList.toggle('on', S.modules.power.status === 'fixed' && S.lines.lights);
-  syncBots();
   checkFamily();
   checkFails();
 
-  const job = ui.modal?.type === 'mod' && Object.values(S.bots).find((b) => b.task?.target === ui.modal.key);
-  if (job && $('#left-min')) $('#left-min').textContent = `${Math.ceil(job.task.left)} dk`;
+  const job = ui.modal && S.jobs[ui.modal.type === 'mod' ? ui.modal.key : 'rocket'];
+  if (job && $('#left-min')) $('#left-min').textContent = `${Math.ceil(job.left)} dk`;
 
   // açık pencere: durum değişince yeniden çiz (bulmaca ilerlemesi ve seçimler korunur)
   if (ui.modal) {
-    const sig = JSON.stringify([S.modules, S.circuit, S.stock, S.scanning, S.verified, S.verifying, Object.values(S.bots).map((b) => [Math.floor(b.battery), !!b.task]),
+    const sig = ui.modal.type === 'depot' ? depotSignature() : JSON.stringify([S.modules, S.circuit, myBag(), S.verified, S.verifying,
       ui.modal.type === 'rocket' ? E.launchChecks(S).map((c) => c.ok) : 0]);
     if (ui.sig.modal !== sig) { const first = ui.sig.modal == null; ui.sig.modal = sig; if (!first) renderModal(); }
   }
 }
-function showPatch(id, on) {
+function showPatch(id, on, working = false) {
   const el = $(`#${id}`);
+  if (!working && el.classList.contains('working')) {
+    if (id === 'fix_leak') $('#landing-arc').style.clipPath = '';
+    el.classList.remove('working');
+    el.style.clipPath = '';
+  }
   if (on && !el.classList.contains('on')) {
     el.classList.add('on');
     if (!reduced) {
@@ -788,7 +1037,7 @@ function showPatch(id, on) {
       s.className = 'spark';
       s.style.left = `${el.offsetLeft + el.offsetWidth / 2}px`;
       s.style.top = `${el.offsetTop + el.offsetHeight / 2}px`;
-      stage.appendChild(s);
+      $('#station-map').appendChild(s);
       setTimeout(() => s.remove(), 1300);
     }
   } else if (!on) el.classList.remove('on');
@@ -820,45 +1069,174 @@ function snow(dt) {
   }
 }
 
+// Yalnızca istasyon resmindeki dumanı, çıkış noktası sabit kalacak şekilde dalgalandır.
+const station = $('#stage .bg');
+const vapor = $('#vapor').getContext('2d');
+let shipTime = 0;
+function animateVapor(t) {
+  if (!station.naturalWidth) return;
+  vapor.clearRect(0, 0, 200, 168);
+  vapor.imageSmoothingEnabled = false;
+  // Burun dumanı yukarı, boru kaçağı sola ilerler. Onarım katmanları bu tuvalin üstünde.
+  if (S.modules.nav.status !== 'fixed') {
+    for (let y = 16; y < 84; y++) {
+      const x = y < 46 ? 970 : y < 63 ? 962 : 954;
+      const width = (y < 46 ? 1001 : y < 63 ? 993 : 989) - x;
+      // Yıldızın ışığını ve roketin kenarını örnekleme.
+      const sway = Math.min(1, (84 - y) / 42);
+      const dx = Math.round(sway * (3 * Math.sin(y * .14 + t * 4) - 1));
+      vapor.drawImage(station, x - dx, y, width + Math.min(0, dx), 1, x - 810, y, width + Math.min(0, dx), 1);
+    }
+  }
+  if (S.modules.life.status !== 'fixed') {
+    for (let x = 820; x < 873; x++) {
+      const h = x < 849 ? 44 : x < 856 ? 45 : x < 865 ? 42 : 43;
+      const dy = Math.round(4 * (873 - x) / 53 * Math.sin(x * .18 + t * 6));
+      vapor.drawImage(station, x, 106 - dy, 1, h, x - 810, 106, 1, h);
+    }
+  }
+}
+function shipEffects(dt) {
+  if (!ui.paused) shipTime += dt;
+  const c = snowCtx, t = shipTime;
+  animateVapor(t);
+  c.save();
+  for (const [key, m] of Object.entries(MODULES)) {
+    if (S.modules[key].status === 'fixed') continue;
+    const task = S.jobs[key];
+    if (!task) continue;
+    const left = task.left / task.total;
+    for (const id of m.fix) {
+      const patch = $('#' + id);
+      const { x, y } = PATCHES[id];
+      const w = patch.naturalWidth, h = patch.naturalHeight;
+      if (!w || !h) continue;
+      // Taramayla beraber gerçek onarım katmanını aşağıdan yukarı aç.
+      patch.style.clipPath = 'inset(' + left * 100 + '% 0 0 0)';
+      if (id === 'fix_leak') $('#landing-arc').style.clipPath = patch.style.clipPath;
+      patch.classList.add('working');
+      const scan = Math.round(y + h * left);
+      const tip = Math.round(x + w * (.5 + .48 * Math.sin(t * 4)));
+      c.globalAlpha = .32;
+      c.fillStyle = '#47fff5'; c.fillRect(x, scan - 4, w, 9);
+      c.globalAlpha = 1;
+      c.fillStyle = '#acffff'; c.fillRect(x, scan - 1, w, 2);
+      c.fillStyle = '#fff'; c.fillRect(tip - 3, scan - 3, 6, 6);
+      for (let j = 0; j < 9; j++) {
+        const u = (t * 2.6 + j / 9) % 1;
+        c.globalAlpha = 1 - u;
+        c.fillStyle = j % 2 ? '#ffbe53' : '#fff8c8';
+        c.fillRect(Math.round(tip + Math.cos(j * 7) * u * 23), Math.round(scan - u * (22 + j) + u * u * 43), 2, 3);
+      }
+    }
+  }
+  c.restore();
+}
+
 // ================= final =================
 let endAnim = 0;
 function showEnd(win) {
   ui.ended = true;
   const sc = E.score(S);
-  const reason = { o2: 'O₂ rezervi tükendi.', energy: 'İstasyon enerjisi tükendi.', time: 'Kalkış penceresi 04:00 UTC\'de kapandı.' }[S.failed];
+  const tasks = E.missionTasks(S);
+  const done = tasks.filter(task => task.done).length;
   const again = session.mode === 'client' ? '' : `<button class="primary" id="again">${win ? 'Yeniden oyna' : 'Yeniden dene'}</button>`;
+  $('#end-body').classList.toggle('lost', !win);
   $('#end-body').innerHTML = win ? `
     <h2>Mürettebat Noel sabahı evde!</h2>
     <div class="stats"><div><b>${E.hm(sc.timeLeft)}</b><span>kalan süre</span></div><div><b>%${S.o2.toFixed(0)}</b><span>O₂</span></div>
-    <div><b>${sc.used}</b><span>batarya</span></div><div><b>${sc.pts}</b><span>puan</span></div></div>
+    <div><b>${sc.pts}</b><span>puan</span></div></div>
     <div class="msgs">${Object.values(CREW).map((c) => `<p><b>${c.name}:</b> ${c.family}</p>`).join('')}</div>
     <div class="actions">${again}</div>` : `
     <h2>Görev başarısız</h2>
-    <p>${reason}</p>
-    <div class="stats"><div><b>${Object.values(S.modules).filter((m) => m.status === 'fixed').length}/3</b><span>onarılan modül</span></div>
-    <div><b>%${S.o2.toFixed(0)}</b><span>O₂</span></div><div><b>%${S.energy.toFixed(0)}</b><span>enerji</span></div><div><b>${S.wrong}</b><span>hatalı onarım</span></div></div>
+    <label class="lost-progress">Görev ilerlemesi <b>${done}/${tasks.length}</b>
+      <progress value="${done}" max="${tasks.length}"></progress>
+    </label>
     <div class="actions">${again}</div>`;
   $('#end').hidden = false;
-  const btn = $('#again');
-  if (btn) { btn.onclick = () => $('#btn-reset').click(); btn.focus(); }
-  runSky(win);
+  const result = () => {
+    cancelAnimationFrame(endAnim);
+    $('#epilogue').hidden = true;
+    $('#film-skip').onclick = null;
+    $('#end-body').hidden = false;
+    $('#end-sky').hidden = false;
+    const btn = $('#again');
+    if (btn) { btn.onclick = () => $('#btn-reset').click(); btn.focus(); }
+    runSky(win);
+  };
+  if (win) result();
+  else playEpilogue(result);
+}
+const filmArt = {
+  station, vapor: $('#vapor'), patches: document.querySelectorAll('.patch'),
+  crew: document.createElement('img'), family: document.createElement('img'),
+  hues: [],
+};
+filmArt.crew.src = 'assets/astronaut_walk.png';
+filmArt.family.src = 'assets/family.png';
+function playEpilogue(result) {
+  filmArt.hues = ROLE_ORDER.filter(role => Object.values(players).some(p => p.role === role))
+    .map(role => CREW[role].hue);
+  $('#end-body').hidden = $('#end-sky').hidden = true;
+  $('#epilogue').hidden = false;
+  const skip = $('#film-skip'), film = $('#film');
+  const ctx = film.getContext('2d');
+  skip.onclick = result;
+  skip.focus();
+  const start = performance.now();
+  const shots = [
+    ['31 Aralık 2026 · Aurora-26', 'Mürettebat istasyonda kalan kapsülün yanında.', 'Kapsül kalkamadı. Mürettebat yılbaşını aileleriyle geçiremedi.'],
+    ['1 Ocak 2027 · Dünya', 'Babası, ağlayan Mira’yı boş sandalyenin yanında teselli ediyor.', 'Saat gece yarısını vurdu. Mira, annesinin sandalyesine baktı.'],
+    ['1 Ocak 2027 · Dünya', 'Mira oyuncak astronotuna sarılırken dışarıda havai fişekler patlıyor.', '“Anne, kurabiyelerini sakladım. Keşke burada olsaydın.”'],
+  ];
+  let lastShot = -1, lastDraw = -100;
+  function frame(now) {
+    const t = (now - start) / 1000;
+    if (t >= 12) { result(); return; }
+    const shot = t < 4.5 ? 0 : t < 8 ? 1 : 2;
+    if (shot !== lastShot) {
+      const [place, alt, text] = shots[shot];
+      $('#film-place').textContent = place;
+      film.setAttribute('aria-label', alt);
+      $('#film-caption').textContent = text;
+    }
+    if (shot !== lastShot || (!reduced && now - lastDraw >= 40)) {
+      if (t < 4.5 && !reduced) animateVapor(shipTime + t);
+      drawEpilogue(ctx, reduced ? [2, 6.2, 8.8][shot] : t, filmArt);
+      lastDraw = now;
+    }
+    lastShot = shot;
+    endAnim = requestAnimationFrame(frame);
+  }
+  endAnim = requestAnimationFrame(frame);
 }
 function runSky(win) {
   const cv = $('#end-sky'), ctx = cv.getContext('2d');
   const stars = Array.from({ length: 160 }, () => [Math.random(), Math.random(), Math.random() * 1.4 + 0.3]);
   const sn = Array.from({ length: 90 }, () => [Math.random(), Math.random(), 0.5 + Math.random() * 2]);
+  const earth = document.createElement('canvas');
+  if (!win) {
+    earth.width = earth.height = 256;
+    paintEarth(earth.getContext('2d'));
+  }
   const t0 = performance.now();
   const loop = (now) => {
     const W = (cv.width = cv.clientWidth), H = (cv.height = cv.clientHeight);
     const t = (now - t0) / 1000;
     ctx.fillStyle = '#030617'; ctx.fillRect(0, 0, W, H);
     for (const [x, y, r] of stars) { ctx.fillStyle = `rgba(255,255,255,${0.4 + 0.4 * Math.sin(t * 2 + x * 40)})`; ctx.fillRect(x * W, y * H, r, r); }
-    const ex = W * 0.5, ey = H + H * 0.55, er = H * 0.85;
-    const g = ctx.createRadialGradient(ex - er * 0.3, ey - er * 0.4, er * 0.1, ex, ey, er);
-    g.addColorStop(0, '#5fb6ff'); g.addColorStop(0.6, '#1d5bbf'); g.addColorStop(1, '#0b2366');
-    ctx.fillStyle = '#5fd4ff22'; ctx.beginPath(); ctx.arc(ex, ey, er + 18, 0, 6.283); ctx.fill();
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, ey, er, 0, 6.283); ctx.fill();
-    if (win) {
+    if (!win) {
+      const wide = W >= 760;
+      const size = wide ? Math.min(W * .52, H * .94) : Math.min(W * .88, H * .53);
+      const x = W * (wide ? .26 : .5), y = H * (wide ? .5 : .28);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(earth, Math.round(x-size/2), Math.round(y-size/2), size, size);
+    } else {
+      const ex = W * 0.5, ey = H + H * 0.55, er = H * 0.85;
+      const g = ctx.createRadialGradient(ex - er * 0.3, ey - er * 0.4, er * 0.1, ex, ey, er);
+      g.addColorStop(0, '#5fb6ff'); g.addColorStop(0.6, '#1d5bbf'); g.addColorStop(1, '#0b2366');
+      ctx.fillStyle = '#5fd4ff22'; ctx.beginPath(); ctx.arc(ex, ey, er + 18, 0, 6.283); ctx.fill();
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, ey, er, 0, 6.283); ctx.fill();
       const q = Math.min(1, (t / 7) % 1.15);
       const x = W * (0.97 - 0.12 * q), y = H * (0.04 + 0.62 * q * q);
       const ang = Math.atan2(H * 1.24 * q + 1, -W * 0.12);
@@ -893,16 +1271,23 @@ function frame(now) {
       E.advance(S, dt * SIM.RATE * (ui.fast ? SIM.FAST : 1));
     }
   }
-  if (P && !ui.modal && !ui.paused && !overlayOpen()) stepPlayer(P, keys, dt);
+  if (P && !ui.modal && !ui.paused && !overlayOpen()) {
+    const { room, y } = P;
+    stepPlayer(P, keys, dt);
+    if (room !== P.room) showRoom(y);
+  }
   for (const p of Object.values(players)) {
     if (!p.isMe && p.tx != null) {
       const k = Math.min(1, dt * 12);
       p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k;
     }
-    drawWalker(p, dt);
+    p.el.hidden = p.room !== P?.room;
+    if (!p.el.hidden) drawWalker(p, dt);
   }
   updatePrompt();
-  snow(dt);
+  if (P?.room === 'depot') snowCtx.clearRect(0, 0, MAP_W, MAP_H);
+  else snow(dt);
+  if (ui.started && !ui.ended && !reduced && P?.room !== 'depot') shipEffects(dt);
   hudT += dt;
   if (hudT > 0.12) { hudT = 0; renderHUD(); }
   if (S.failed && !ui.ended && session.mode !== 'client') { closeModal(); showEnd(false); pushState(); }

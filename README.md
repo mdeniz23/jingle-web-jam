@@ -1,10 +1,12 @@
 # Aurora-26 · Eve Dönüş Operasyonu 🎄🚀
 
+**Sürüm v1 (1.0.0)**
+
 > **Jingle Web Jam ❄️ — Mission: Home for Christmas** için hazırladığımız tarayıcı oyunu.
 
 24 Aralık 2026, 22:00 UTC. Aurora-26 istasyonunda güç dağıtımı, yaşam destek ve yönelim sistemleri arızalandı ve otomatik kalkış izni kilitlendi. Dört astronotun Noel sabahı 06:00'da evde olması gerekiyor. Dönüş yolculuğu 120 dakika sürdüğü için onarım ve ayrılış için **360 simülasyon dakikası** var.
 
-Oyun **tek başına** ya da **4 bilgisayara kadar ekip hâlinde** oynanır. Her oyuncu mürettebattan birini (Komutan Ada, Deniz, Dr. Elif, Pilot Mert) yönetir ve odaya katıldığı anda istasyonun ortasında ışınlanarak belirir. Astronotlar adım adım yürür, dururken nefes alıp verir. İstasyonda dolaşıp modüllere girer, sensörlere bakıp arızayı teşhis eder, micro-botlara görev atar ve onarım prosedürünü (bulmacayı) çözersiniz. Her onarım **dönüş kapsülünün üzerinde görünür**: açık kapak kapanır, O₂ sızıntısı durur, burun ve kanat düzelir, uyarı ışığı yeşile döner.
+Oyun **tek başına** ya da **4 bilgisayara kadar ekip hâlinde** oynanır. Her oyuncu mürettebattan birini (Komutan Ada, Deniz, Dr. Elif, Pilot Mert) yönetir ve odaya katıldığı anda istasyonun merkezinde ışınlanarak belirir. Astronotlar adım adım yürür, dururken nefes alıp verir. İstasyonda dolaşıp modüllere girer, depodan aldığınız parçaları kullanarak görevleri çözersiniz. Her onarım **dönüş kapsülünün üzerinde görünür**: açık kapak kapanır, O₂ sızıntısı durur, burun ve kanat düzelir, uyarı ışığı yeşile döner.
 
 ## Hızlı başlangıç
 
@@ -25,7 +27,7 @@ npm test             # simülasyon kuralları testleri
   Diğer bilgisayarlar:    http://192.168.1.23:5173/
 ```
 
-Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=12` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
+Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=20` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
 
 `index.html`'e çift tıklamak çalışmaz (tarayıcı ES modüllerini dosyadan yüklemez); oyunu her zaman bir sunucudan açın.
 
@@ -34,7 +36,8 @@ Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=12` sayıs
 1. **Ana ekran:** *Oda Kur*, *Odaya Katıl*, *Nasıl Oynanır?* ve müzik düğmesi. Oda kurarken ve katılırken yalnız bir **ad** sorulur; hesap, şifre ya da kayıt yoktur (yarışma kuralı).
 2. **Lobi:** oda kodu, katılma adresi ve QR. Dört mürettebat yuvası var; katılan her oyuncunun yuvası adıyla dolar ve **✓** alır. Görevi yalnız odayı kuran başlatır.
 3. **Hikâye:** başlatınca herkeste aynı anda daktilo efektiyle kısa bir tanıtım yazısı akar; odayı kuran *Atla* diyebilir. Bitince süre işlemeye başlar.
-4. **Oyun** · Görev ilerlemesi ve kalan süre haritanın üstünde görünür. Görev sayacına basarak kalan işleri, oda koduna basarak davet bağlantısını açabilirsin.
+4. **Depo** · Aşağı yürüyerek depoya gir. E ile sandığı aç. Sigorta, conta ve jiroskop için kartları eşleştir. Kablo ve valf için **Ara** düğmesine bas. Kutuları ve altlarındaki nesneleri sürükle veya Tab ile seçip ok tuşlarıyla it. Bulduğun parçaya bas. Her oyuncu kendi görevinin parçalarını **Al** ile çantasına koyar. Yanlış parçayı **Bırak** ile iade et. İstasyona yukarı yürüyerek dön.
+5. **Oyun** · Görev ilerlemesi ve kalan süre haritanın üstünde görünür. Görev sayacına basarak kalan işleri, oda koduna basarak davet bağlantısını açabilirsin.
 
 ## Çok oyunculu: diğer bilgisayarlar nasıl bağlanır?
 
@@ -54,7 +57,7 @@ Adımlar:
 2. Diğer bilgisayarlar ya da telefonlar o adresi açar, kodu girip **Katıl**'a basar veya QR'ı okutur.
 3. Her katılan sıradaki rolü alır (Deniz → Dr. Elif → Pilot Mert) ve **ortada belirir**. En fazla 4 kişi.
 4. Ev sahibi **Görevi başlat** dediğinde süre işlemeye başlar. Geç katılan da ortada belirir.
-5. Herkes kendi astronotunu yürütür; onarım planları, taramalar, şarj ve kalkış kararları ev sahibine gider, orada doğrulanıp herkese yayınlanır.
+5. Herkes kendi astronotunu yürütür; onarım planları, parça alışverişi ve kalkış kararları ev sahibine gider, orada doğrulanıp herkese yayınlanır.
 
 | Konu | Davranış |
 |---|---|
@@ -82,23 +85,23 @@ Adımlar:
 | Görev paneli (ilerleme ve kalan görevler) | Sağ üstteki düğme |
 | Duraklat / hızlandır ×4 | Üst bardaki düğmeler |
 
-Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama kararın kendisi (tarama, onarım, şarj) simülasyon dakikası harcar.
+Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama kararın kendisi (onarım, son kontrol) simülasyon dakikası harcar.
 
 ### Görev akışı
 
-1. **Teşhis:** Modüle gir, sensör tablosuna bak. İstersen **Tara** (SCOUT, 10 dk, 5 birim): gereken parçalar yazılır.
-2. **Plan:** robot seç → yedek parça seç → onarım prosedürünü çöz. Plan, kurallara uyana kadar **"Görevi başlat"** pasif kalır ve ilk engel tek satırda yazılır. Güç ve yaşam destek görevlerinde robot ve parçalar hazırdır. Batarya yetersizse ilgili görevde şarj düğmesi görünür.
-3. **Uygulama:** Robot modüle uçar ve onarım arka planda sürer. Botlar **paralel** çalışabilir; strateji burada devreye girer.
-4. **Kalkış:** Üç modül onarılınca kapsülde SCOUT **son doğrulamayı** yapar. Kapsül şarjı %100 ve O₂ ≥ %20 olduğunda kalkış izni verilir.
+1. **Depo** · Pano görev gereksinimlerini, Envanter ise çantandaki ve depodaki parçaları gösterir. Çantana iki farklı parça sığar. Ayrılan oyuncunun parçaları depoya döner.
+2. **Onarım** · Yalnızca kendi çantandaki doğru parçalarla onarım başlatabilirsin.
+3. **Uygulama** · Onarımlar arka planda aynı anda ilerleyebilir.
+4. **Kalkış:** Üç modül onarılınca kapsülde son kontrolü başlat. Kapsül şarjı %100 ve O₂ ≥ %20 olduğunda kalkış izni verilir.
 
 ### Modüller ve bulmacalar
 
-| Modül | Robot | Süre / Batarya | Parçalar | Prosedür | Kapsülde görünen |
-|---|---|---|---|---|---|
-| Güç Dağıtım | SPARK | 40 dk / 25 | Sigorta + Kablo | **Devre kartı:** Altı parçayla sağdaki üç çıkışı besle. Açık uç bırakma ve arızalı laboratuvara enerji verme. İletişim veya Noel ışıkları için üçüncü üçlü bağlantıyı kullan. Devre yanlışsa onarım başlamaz. Robot ve parçalar bu görevde hazır gelir. | Açık kapak kapanır |
-| Yaşam Destek | PATCH | 45 dk / 30 | Conta + Valf | **O₂ dolumu** · Önce buzları basılı tutup erit. Hortumu bir tüpe sürükle veya tüpe dokun. Vanayı basılı tutup ibre yeşile gelince bırak. Üç tüpü de doldur ve ✓ düğmesine bas. | Gaz sızıntısı durur |
-| Yönelim | SCOUT | 35 dk / 20 | Jiroskop | **Yıldız izleyici:** pitch/yaw/roll ile Polaris'e hizala (±2°). **Güce bağımlı.** | Burun ve kanat onarılır, duman biter |
-| Kapsül | SCOUT | 15 dk / 10 | — | Son doğrulama + kalkış kontrol listesi | Uyarı ışığı yeşile döner |
+| Modül | Süre | Parçalar | Prosedür | Kapsülde görünen |
+|---|---|---|---|---|
+| Güç Dağıtım | 40 dk | Sigorta + Kablo | **Devre kartı:** Altı parçayla sağdaki üç çıkışı besle. Açık uç bırakma ve arızalı laboratuvara enerji verme. İletişim veya Noel ışıkları için üçüncü üçlü bağlantıyı kullan. Devreyi tamamlayınca E tuşuna art arda basarak şalteri doldur. | Açık kapak kapanır |
+| Yaşam Destek | 45 dk | Conta + Valf | **O₂ dolumu** · Önce buzları basılı tutup erit. Hortumu bir tüpe sürükle veya tüpe dokun. Vanayı basılı tutup ibre yeşile gelince bırak. Üç tüpü de doldur ve ✓ düğmesine bas. | Gaz sızıntısı durur |
+| Yönelim | 35 dk | Jiroskop | Fareyle Dünya’yı bul, A/D veya ←/→ ile gemiyi ±6° içinde 4 saniye tut. Güç onarımından bağımsızdır. | Burun ve kanat onarılır, duman biter |
+| Kapsül | 15 dk | — | Son doğrulama + kalkış kontrol listesi | Uyarı ışığı yeşile döner |
 
 ### Simülasyon kuralları (`js/data.js`)
 
@@ -107,8 +110,7 @@ Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama karar
 | O₂ rezervi | %68 | arızalıyken −0,20 %/dk (≈340 dk'da biter), onarılınca −0,04 %/dk |
 | İstasyon enerjisi | %45 | güç arızalıyken −0,12 %/dk; onarılınca güneş panelleri +0,06 %/dk |
 | Kapsül şarjı | %40 | güç onarıldıysa ve kapsül hattı açıksa +1 %/dk |
-| Bot şarjı | — | +25 birim, −%8 enerji, 15 dk |
-| Stok | Sigorta 2 · Kablo 2 · **Conta 1** · Valf 2 · **Jiroskop 1** | Yanlış/eksik parça → onarım başarısız, parça harcanır. Hâlâ gereken bir parçanın **sonuncusu** kurtarılıp stoka döner (süre, batarya ve puan kaybı kalır) |
+| Depodan alınan stok | Her parçadan bir adet | Bir parça aynı anda yalnızca bir oyuncuda olabilir. Onarım başladığında kullanılan parçalar çantadan çıkar ve tekrar alınamaz. |
 
 Kaybetme koşulları: O₂ %0 · enerji %0 · saat 04:00 UTC (pencere kapandı).
 Kazanma: tüm kalkış koşulları yeşil + kalkış izni.
@@ -119,7 +121,7 @@ Kazanma: tüm kalkış koşulları yeşil + kalkış izni.
 
 | Kriter | Projede karşılığı |
 |---|---|
-| Problem çözümü ve strateji (%25) | Sensörlerden teşhis, parça seçimi, bağımlılık (güç → yönelim), paralel bot planlama, enerji/şarj ödünleşimi, NOVA önceliklendirmesi |
+| Problem çözümü ve strateji (%25) | Sensörlerden teşhis, parça seçimi, paralel onarım, enerji/şarj ödünleşimi, NOVA önceliklendirmesi |
 | UX / UI (%25) | Tek ekranda harita + HUD + kalkış kontrol listesi; her geçersiz işlem nedeniyle açıklanır; klavye ve fare; görünür odak; `prefers-reduced-motion` desteği |
 | Özgünlük (%15) | 4 bilgisayara kadar sunucusuz ekip oyunu (QR ile katıl, ortada belir); onarımlar kapsülün görüntüsünü adım adım değiştirir; aile mesajları güç planındaki bir seçime bağlı |
 | Teknik işlevsellik (%15) | Arayüzden bağımsız saf simülasyon motoru (`engine.js`), `node --test` ile 15 test, sıfırlama, sabit adımlı zaman |
@@ -134,7 +136,7 @@ css/style.css         # tema, HUD, harita katmanları, bulmacalar
 js/data.js            # senaryo: tüm sayılar, sensörler, mürettebat
 js/engine.js          # simülasyon motoru: advance(), kurallar, doğrulama, NOVA
 js/world.js           # yürünebilir alanlar ve oyuncu hareketi
-js/puzzles.js         # devre kartı, buz çözme ve O₂ dolumu, yıldız izleyici
+js/puzzles.js         # devre kartı, buz çözme ve O₂ dolumu, jiroskop
 js/main.js            # arayüz, oyun döngüsü, oturum (solo / ev sahibi / katılımcı), final
 js/net.js             # bağlantı katmanı: yerel sunucu (WebSocket), internet (MQTT), BroadcastChannel
 js/vendor/            # mqtt.js, qrcode-generator (CDN'siz çalışsın diye repoda)
@@ -191,6 +193,6 @@ Oyuncu için kullanılan değerler: `55 29 32 --durus sag --yakin 3`.
 
 1. **(0:00–0:40) Problem:** 22:00 UTC, üç arıza, 360 dakika, kilitli kalkış izni.
 2. **(0:40–1:10) Ekibi çağır:** projektörde **Oda kur** → kod ve QR. Takım arkadaşları (isterse jüri) katılır, astronotlar ortada belirir.
-3. **(1:10–3:45) Canlı demo:** NOVA önerisi → Deniz devre kartını döşer ve 12 kW kararını verir (iletişim mi Noel ışıkları mı?) → Elif aynı anda O₂ tüplerini çözüp doldurur → yanlış robot/parça uyarısı → paralel botlar → yönelim bağımlılığı → kapsül adım adım düzelir → aile mesajları gelir → kalkış.
+3. **(1:10–3:45) Canlı demo:** NOVA önerisi → Deniz devre kartını döşer ve 12 kW kararını verir (iletişim mi Noel ışıkları mı?) → Elif aynı anda O₂ tüplerini çözüp doldurur → yanlış parça uyarısı → paralel onarımlar → jiroskop dengesi → kapsül adım adım düzelir → aile mesajları gelir → kalkış.
 4. **(3:45–4:30) Teknik:** saf simülasyon motoru ve testler, sunucusuz çok oyunculu (ev sahibi doğrular, herkese yayınlar), erişilebilirlik.
 5. **(4:30–5:00) Final:** "Mürettebat Noel sabahı evde!" ekranı.

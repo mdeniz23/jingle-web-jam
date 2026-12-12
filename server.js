@@ -13,12 +13,14 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
 const localOnly = process.env.AURORA_LOCAL_ONLY === '1';
+const bindAddress = localOnly ? '127.0.0.1' : process.env.AURORA_LAN_IP || '0.0.0.0';
 const PORT = Number(process.env.PORT) || 5173;
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.json': 'application/json', '.md': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml' };
 
 const lanUrls = () => localOnly ? [] : Object.values(os.networkInterfaces()).flat()
-  .filter((i) => i && i.family === 'IPv4' && !i.internal)
+  .filter((i) => i && i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254.') &&
+    (bindAddress === '0.0.0.0' || i.address === bindAddress))
   .map((i) => `http://${i.address}:${PORT}/`);
 
 const server = http.createServer((req, res) => {
@@ -28,7 +30,11 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({ relay: true, lan: lanUrls() }));
     return;
   }
-  const file = path.normalize(path.join(ROOT, decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)));
+  const resource = url.pathname === '/' ? '/index.html' : url.pathname;
+  if (!/^\/(?:index\.html|css\/style\.css|js\/(?:vendor\/)?[\w.-]+\.js|assets\/[\w.-]+\.(?:png|jpg|svg|json))$/.test(resource)) {
+    res.writeHead(404); res.end(); return;
+  }
+  const file = path.join(ROOT, resource);
   if (!file.startsWith(ROOT) || file.includes(`${path.sep}node_modules${path.sep}`) || file.includes(`${path.sep}.git`)) { res.writeHead(403); res.end(); return; }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); res.end('Bulunamadı'); return; }
@@ -82,9 +88,9 @@ wss.on('connection', (ws) => {
   });
 });
 
-server.listen(PORT, localOnly ? '127.0.0.1' : '0.0.0.0', () => {
+server.listen(PORT, bindAddress, () => {
   console.log('\nAurora-26 sunucusu çalışıyor.\n');
-  console.log(`  Bu bilgisayar:          http://localhost:${PORT}/`);
+  console.log(`  Bu bilgisayar:          http://${bindAddress === '0.0.0.0' ? 'localhost' : bindAddress}:${PORT}/`);
   if (localOnly) return;
   const lan = lanUrls();
   if (lan.length) lan.forEach((u) => console.log(`  Diğer bilgisayarlar:    ${u}`));
