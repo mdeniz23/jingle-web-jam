@@ -4,12 +4,14 @@
 //   solo   : tek bilgisayar. Pencere açıkken simülasyon durur.
 //   host   : görev kontrolü (sunum bilgisayarı). Simülasyonu tek başına bu çalıştırır, durumu herkese yayınlar.
 //   client : odaya katılan bilgisayar. Kendi astronotunu yürütür, kararlarını ev sahibine gönderir.
-import { drawEpilogue, paintEarth } from './scenes.js?v=20';
-import { SIM, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN } from './data.js?v=20';
-import * as E from './engine.js?v=20';
-import { DEPOT, MAP_W, MAP_H, createPlayer, stepPlayer } from './world.js?v=20';
-import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=20';
-import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=21';
+import { drawEpilogue, paintEarth } from './scenes.js?v=25';
+import { SIM, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN,
+  MODES, OUTSIDE, HATCH, LOCK, SUIT, CLAMPS, SWITCHES, EVENTS, EVENT_SPOTS, SHELTER } from './data.js?v=25';
+import { FIELD } from './field.js?v=25';
+import * as E from './engine.js?v=25';
+import { DEPOT, MAP_W, MAP_H, createPlayer, stepPlayer, passLock } from './world.js?v=25';
+import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=25';
+import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=25';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -24,17 +26,18 @@ const session = { mode: null, me: 'solo', role: 'ada', code: null, room: null, l
 const roster = new Map();              // (ev sahibi) bağlantı id → rol
 const players = {};                    // id → astronot (konum, animasyon, DOM)
 let S, ui, P;
+let gameMode = 'long';                 // 'long' | 'short': ev sahibi (ya da tek oyuncu) seçer
 
 function freshUi(prev) {
   return {
     started: prev?.started ?? false, paused: false, fast: false, modal: null, ff: 0, ffDone: null, ended: false,
-    drawer: prev?.drawer ?? false, sig: {}, family: new Set(), fails: {},
+    drawer: prev?.drawer ?? false, sig: {}, family: new Set(), fails: {}, hits: {}, urgent: '',
     plans: Object.fromEntries(Object.keys(MODULES).map((k) => [k, { parts: {}, puzzleOk: false, lines: null }])),
     cache: { power: { circuit: newCircuit(), loaded: null }, life: E.newTanks(), nav: {}, searches: {} },
   };
 }
 function newGame() {
-  S = E.createState();
+  S = E.createState(gameMode);
   ui = freshUi(ui);
   E.log(S, 'Aurora-26: güç, yaşam destek ve yönelim arızası. Otomatik kalkış izni kilitlendi.', 'crit');
   document.querySelectorAll('.patch').forEach(p => {
@@ -77,7 +80,13 @@ $('#zones').innerHTML = Object.entries(MODULES).map(([k, m]) =>
   `<div class="zone" id="z-${k}" style="left:${m.zone.x}px;top:${m.zone.y}px;width:${m.zone.w}px;height:${m.zone.h}px"></div>
    <div class="tag" id="t-${k}" style="left:${m.label.x}px;top:${m.label.y}px"></div>`).join('') +
   `<div class="zone round" id="z-rocket" style="left:${rz.cx - rz.r}px;top:${rz.cy - rz.r}px;width:${rz.r * 2}px;height:${rz.r * 2}px"></div>
-   <div class="tag" id="t-rocket" style="left:${rz.cx}px;top:${rz.cy + rz.r + 30}px"></div>`;
+   <div class="tag" id="t-rocket" style="left:${rz.cx}px;top:${rz.cy + rz.r + 30}px"></div>
+   <div id="z-shelter" style="left:${SHELTER.x}px;top:${SHELTER.y}px;width:${SHELTER.w}px;height:${SHELTER.h}px"></div>`
+  + SWITCHES.map((w, i) => `<div class="lever" id="switches-${i}" style="left:${w.x}px;top:${w.y}px"><i></i><b></b></div>`).join('');
+$('#outside-zones').innerHTML = Object.entries(OUTSIDE).map(([k, m]) =>
+  `<div class="zone" id="o-${k}" style="left:${m.zone.x}px;top:${m.zone.y}px;width:${m.zone.w}px;height:${m.zone.h}px"></div>
+   <div class="tag" id="ot-${k}" style="left:${m.label.x}px;top:${m.label.y}px">${m.name}</div>`).join('')
+  + CLAMPS.map((w, i) => `<div class="lever" id="clamps-${i}" style="left:${w.x}px;top:${w.y}px"><i></i><b></b></div>`).join('');
 {
   const cols = ['#ff4d5e', '#ffd257', '#3ee08f', '#5fd4ff'];
   const runs = [[48, 188, 300], [770, 338, 1112], [352, 252, 742]];
@@ -122,12 +131,13 @@ function addPlayer(id, role, isMe, nick) {
   $('#players').appendChild(el);
   p.el = el;
   players[id] = p;
-  if (ui.started && P?.room !== 'depot') beam(p.x, p.y);
+  if (ui.started && P?.room === 'station') beam(p.x, p.y);
   setNick(p, nick);
   renderRoster();
   return p;
 }
 function removePlayer(id) {
+  if (players[id]) dropHose(players[id]);
   players[id]?.el.remove();
   delete players[id];
   renderRoster();
@@ -138,9 +148,9 @@ function showRoomAfterReset() {
   beam(SPAWN.x, SPAWN.y);
 }
 function showRoom(previousY) {
-  const inside = P.room === 'depot';
-  stage.classList.toggle('in-depot', inside);
-  box.setAttribute('aria-label', inside ? 'Depo haritası' : 'İstasyon haritası');
+  stage.classList.toggle('in-depot', P.room === 'depot');
+  stage.classList.toggle('in-outside', P.room === 'outside');
+  box.setAttribute('aria-label', { depot: 'Depo haritası', outside: 'Uzay yürüyüşü', station: 'İstasyon haritası' }[P.room]);
   $('#puffs').replaceChildren();
   stage.querySelectorAll('.beam').forEach(el => el.remove());
   if (!reduced && previousY != null && $('#players').animate) {
@@ -150,7 +160,7 @@ function showRoom(previousY) {
   renderHUD();
 }
 function receivePosition(p, q) {
-  const room = q.room === 'depot' ? 'depot' : 'station';
+  const room = ['depot', 'outside'].includes(q.room) ? q.room : 'station';
   if (p.room !== room) Object.assign(p, { room, x: q.x, y: q.y });
   Object.assign(p, { tx: q.x, ty: q.y, face: q.face, moving: q.moving, dist: q.dist });
 }
@@ -161,7 +171,59 @@ function beam(x, y) {
   stage.appendChild(b);
   setTimeout(() => b.remove(), 1200);
 }
+// Oksijen hortumu: kapaktan kaska uzanan, ağırlıksız bir ip (verlet).
+const HOSE_N = 18;
+function drawHose(p, dt) {
+  // kaskın ağzındaki giriş, astronotla birlikte döner
+  const a = (p.angle ?? 0) * Math.PI / 180, mx = 15 * p.face, my = -13.5;
+  const end = { x: p.x + mx * Math.cos(a) - my * Math.sin(a), y: p.y + (p.lift ?? 0) + mx * Math.sin(a) + my * Math.cos(a) };
+  if (!p.hose) {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    el.innerHTML = `<path class="hose-edge"/><path class="hose-in" style="stroke:${CREW[p.role].color}"/><circle r="5"/>`;
+    $('#hoses').appendChild(el);
+    p.hose = { el, pts: Array.from({ length: HOSE_N }, (_, i) => {
+      const k = i / (HOSE_N - 1), x = HATCH.x + (end.x - HATCH.x) * k, y = HATCH.y + (end.y - HATCH.y) * k + Math.sin(k * 3.14) * 12;
+      return { x, y, px: x, py: y };
+    }) };
+  }
+  const { pts, el } = p.hose, n = HOSE_N - 1;
+  const rest = Math.max(90, Math.hypot(end.x - HATCH.x, end.y - HATCH.y) * 1.1) / n;
+  for (const q of pts) {
+    const vx = (q.x - q.px) * .965, vy = (q.y - q.py) * .965;
+    q.px = q.x; q.py = q.y; q.x += vx; q.y += vy + 5 * dt * dt;
+  }
+  for (let k = 0; k < 14; k++) {
+    Object.assign(pts[0], HATCH); Object.assign(pts[n], end);
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[i + 1], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, f = (d - rest) / d / 2;
+      a.x += dx * f; a.y += dy * f; b.x -= dx * f; b.y -= dy * f;
+    }
+  }
+  Object.assign(pts[0], HATCH); Object.assign(pts[n], end);
+  let d = `M${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 1; i < n; i++) d += `Q${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)} ${((pts[i].x + pts[i + 1].x) / 2).toFixed(1)} ${((pts[i].y + pts[i + 1].y) / 2).toFixed(1)}`;
+  d += `L${end.x.toFixed(1)} ${end.y.toFixed(1)}`;
+  el.children[0].setAttribute('d', d); el.children[1].setAttribute('d', d);
+  el.children[2].setAttribute('cx', end.x); el.children[2].setAttribute('cy', end.y);
+}
+function dropHose(p) { p.hose?.el.remove(); p.hose = null; }
+// Uzayda (x, y) gövdenin ortasıdır; astronot yürümez, gittiği yöne yatar ve süzülür.
+function drawFloater(o, dt) {
+  o.idleT = (o.idleT ?? Math.random() * BREATH_LEN) + (reduced ? 0 : dt);
+  const vx = o.isMe ? o.vx : (o.x - (o.lx ?? o.x)) / Math.max(dt, .001);
+  o.lx = o.x;
+  o.tilt = (o.tilt ?? 0) + (Math.max(-26, Math.min(26, vx * .16)) - (o.tilt ?? 0)) * Math.min(1, dt * 5);
+  const sway = reduced ? 0 : Math.sin(o.idleT * 1.3) * 4;
+  o.angle = o.tilt + sway; o.lift = sway * .8;
+  o.el.style.transform = `translate(${o.x - CFG.w / 2}px, ${o.y - CFG.h / 2 + o.lift}px)`;
+  const spr = o.el.children[1];
+  spr.style.transform = `rotate(${o.angle.toFixed(1)}deg) scaleX(${o.face * CFG.face})`;
+  o.el.style.zIndex = Math.round(o.y) + (o.isMe ? 1 : 0);
+  drawHose(o, dt);
+}
 function drawWalker(o, dt) {
+  o.el.classList.toggle('float', o.room === 'outside');
+  if (o.room === 'outside') return drawFloater(o, dt);
   o.idleT = o.moving ? 0 : (o.idleT ?? Math.random() * BREATH_LEN) + (reduced ? 0 : dt);
   const frame = o.moving ? Math.floor(o.dist / STEP_PX) % 4 : idleFrame(o.idleT);
   const bob = o.moving && frame % 2 === 1 ? -1 : 0;
@@ -271,7 +333,7 @@ async function startClient(code) {
 function clientMsg(msg) {
   if (msg.t === 'welcome') {
     session.me = msg.you; session.role = msg.role;
-    S = msg.S; applyCtl(msg.ctl);
+    S = msg.S; gameMode = S.mode; applyCtl(msg.ctl);
     $('#home').hidden = true;
     $('#room-chip').hidden = false;
     for (const q of msg.players) if (q.id !== msg.you) Object.assign(addPlayer(q.id, q.role, false, q.nick), q);
@@ -281,7 +343,7 @@ function clientMsg(msg) {
     renderAll(true);
   }
   if (msg.t === 'state') {
-    S = msg.S; applyCtl(msg.ctl);
+    S = msg.S; gameMode = S.mode; applyCtl(msg.ctl);
     if ((S.launched || S.failed) && !ui.ended) { closeModal(); showEnd(!!S.launched); }
   }
   if (msg.t === 'pos') {
@@ -323,6 +385,19 @@ function doAction(kind, a, from) {
         : E.exchange(S, from, a.part, kind))
       : { ok: false, errors: ['Depoya yaklaş.'] };
   }
+  if (['outside', 'event', 'pull'].includes(kind)) {
+    const p = players[from];
+    const at = from === session.me ? p : { x: p?.tx, y: p?.ty };
+    const near = (q, d) => Math.hypot(at.x - q.x, at.y - q.y) <= d;
+    r = { ok: false, errors: ['Göreve yaklaş.'] };
+    if (kind === 'outside' && p?.room === 'outside' && OUTSIDE[a.key] && inZone(at, OUTSIDE[a.key].zone, 40)) r = E.finishOutside(S, a.key);
+    if (kind === 'event' && p?.room === 'station') {
+      const ev = S.events.find((e) => e.id === a.id);
+      if (!ev || near(EVENT_SPOTS[ev.spot], EVENT_NEAR + 30)) r = E.solveEvent(S, a.id);
+    }
+    const lever = kind === 'pull' && { clamps: CLAMPS, switches: SWITCHES }[a.what]?.[a.i];
+    if (lever && p?.room === (a.what === 'clamps' ? 'outside' : 'station') && near(lever, LEVER_NEAR + 30)) r = E.pull(S, a.what, a.i);
+  }
   if (kind === 'repair') {
     // devrenin beslediği hatları ev sahibi hesaplar, gönderilen sonuca güvenmez
     const plan = a.mod === 'power' ? { ...a.plan, lines: powerFlow(a.plan.cells || []).lines } : a.plan;
@@ -342,14 +417,14 @@ function doAction(kind, a, from) {
       r = { ok: true };
     }
   }
-  if (kind === 'launch') r = { ok: E.launch(S), errors: ['Kalkış koşulları sağlanmadı.'] };
+  if (kind === 'launch' && S.mode === 'short') r = { ok: E.launch(S), errors: ['Kalkış koşulları sağlanmadı.'] };
   if (kind === 'start' && from === session.me) { ui.started = true; r = { ok: true }; }
-  if (r.ok && who && session.mode === 'host' && !['start', 'launch'].includes(kind) && S.log[0]) S.log[0].text += ` · ${who}`;
+  if (r.ok && who && session.mode === 'host' && !['start', 'launch', 'pull'].includes(kind) && S.log[0]) S.log[0].text += ` · ${who}`;
   if (!r.ok && from !== session.me && session.mode === 'host')
     session.room.sendTo(from, { t: 'toast', title: 'İşlem reddedildi', text: (r.errors || []).join(' '), kind: 'info' });
   pushState();
   renderAll(false);
-  if (kind === 'launch' && r.ok) { closeModal(); showEnd(true); }
+  if (kind === 'launch' && r.ok && !ui.ended) { closeModal(); showEnd(true); }
   return r;
 }
 function fastForward(min, done) { ui.ff = min; ui.ffDone = done; }
@@ -362,7 +437,7 @@ function rememberName(n) {
   session.name = cleanName(n) || 'Astronot';
   try { localStorage.setItem('aurora26-name', session.name); } catch { /* gizli sekme */ }
 }
-const panels = ['#panel-create', '#panel-join', '#panel-howto'];
+const panels = ['#panel-create', '#panel-join', '#panel-howto', '#panel-solo'];
 function showPanel(id) {
   panels.forEach((p) => { $(p).hidden = p !== id; });
   $('#intro-msg').textContent = '';
@@ -378,14 +453,37 @@ $('#panel-create').addEventListener('submit', (e) => { e.preventDefault(); remem
 $('#panel-join').addEventListener('submit', (e) => { e.preventDefault(); rememberName($('#name-join').value); startClient($('#join-code').value); });
 $('#join-code').addEventListener('input', (e) => { e.target.value = cleanCode(e.target.value); });
 if (params.get('oda')) { $('#join-code').value = cleanCode(params.get('oda')); showPanel('#panel-join'); }
-$('#howto-solo').onclick = $('#btn-solo').onclick = () => {
+$('#howto-solo').onclick = $('#btn-solo').onclick = () => showPanel('#panel-solo');
+function setMode(mode) {
+  gameMode = mode;
+  newGame();
+  renderAll(true);
+}
+const modeButtons = (id) => {
+  $(id).innerHTML = Object.entries(MODES).map(([k, m]) => `<button type="button" data-mode="${k}"><b>${m.label}</b><small>${m.note}</small></button>`).join('');
+  return [...$(id).querySelectorAll('[data-mode]')];
+};
+const soloModes = modeButtons('#solo-modes'), lobbyModes = modeButtons('#lobby-modes');
+soloModes.forEach((b) => (b.onclick = () => { setMode(b.dataset.mode); startSolo(); }));
+lobbyModes.forEach((b) => (b.onclick = () => {
+  if (session.mode !== 'host' || ui.started) return;
+  setMode(b.dataset.mode);
+  pushState();
+}));
+function paintModes() {
+  for (const b of lobbyModes) {
+    b.setAttribute('aria-pressed', String(b.dataset.mode === gameMode));
+    b.disabled = session.mode !== 'host' || ui.started;
+  }
+}
+function startSolo() {
   rememberName($('#name-create').value || $('#name-join').value);
   session.mode = 'solo'; session.me = 'solo';
   $('#home').hidden = true;
   P = addPlayer('solo', 'ada', true, session.name);
   renderAll(true);
   showStory(true);
-};
+}
 
 // Hikâye: odayı açan "Görevi başlat" deyince herkese gösterilir; bitince (ya da atlanınca) süre başlar.
 const STORY = [
@@ -547,7 +645,12 @@ addEventListener('keydown', (e) => {
   if (KEYMAP[e.key]) { keys[KEYMAP[e.key]] = true; e.preventDefault(); return; }
   if (!e.repeat && (e.key === 'e' || e.key === 'E')) {
     const target = nearTarget();
-    if (target) { e.preventDefault(); openModal(target.type, target.key); }
+    if (target) {
+      e.preventDefault();
+      if (target.type === 'pull') act('pull', { what: target.what, i: target.i });
+      else if (target.type === 'lock' && P.room === 'outside') passThrough('station');   // hortum kapakta çıkar
+      else openModal(target.type, target.key);
+    }
   }
 });
 addEventListener('keyup', (e) => { if (KEYMAP[e.key]) keys[KEYMAP[e.key]] = false; });
@@ -589,14 +692,28 @@ $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') clos
 
 // ================= hedefler =================
 const inZone = (p, z, pad = 0) => p.x >= z.x - pad && p.x <= z.x + z.w + pad && p.y >= z.y - pad && p.y <= z.y + z.h + pad;
+const EVENT_NEAR = 52, LEVER_NEAR = 46;
 function inRange(t) {
+  const near = (q, d) => Math.hypot(P.x - q.x, P.y - q.y) <= d;
+  if (t.type === 'event') return P.room === 'station' && near(EVENT_SPOTS[S.events.find((e) => e.id === t.key).spot], EVENT_NEAR);
+  if (t.type === 'pull') return P.room === (t.what === 'clamps' ? 'outside' : 'station') && near((t.what === 'clamps' ? CLAMPS : SWITCHES)[t.i], LEVER_NEAR);
+  if (t.type === 'lock') return P.room === 'outside' ? near(HATCH, 60) : P.room === 'station' && S.airlock && near(LOCK, 52);
+  if (t.type === 'outside') return P.room === 'outside' && inZone(P, OUTSIDE[t.key].zone, 14);
+  if (P.room === 'outside') return false;
   if (P.room === 'depot') return t.type === 'depot' && inZone(P, DEPOT);
   if (t.type === 'depot') return false;
   if (t.type === 'mod') return inZone(P, MODULES[t.key].zone, 18);
   return Math.hypot(P.x - rz.cx, P.y - rz.cy) < rz.r + 30;
 }
 function nearTarget() {
-  const all = [...Object.keys(MODULES).map((key) => ({ type: 'mod', key })), { type: 'depot' }, { type: 'rocket' }];
+  const levers = (what) => S[what].map((_, i) => ({ type: 'pull', what, i }));
+  const all = [
+    ...(E.switchesOpen(S) ? levers('switches') : []),
+    ...(E.clampsOpen(S) ? levers('clamps') : []),
+    ...S.events.map((e) => ({ type: 'event', key: e.id })),
+    ...E.outsideLeft(S).map((key) => ({ type: 'outside', key })),
+    { type: 'lock', key: 'suit' },
+    ...Object.keys(MODULES).map((key) => ({ type: 'mod', key })), { type: 'depot' }, { type: 'rocket' }];
   return all.find(inRange) || null;
 }
 
@@ -610,7 +727,7 @@ function openModal(type, key) {
   $('#modal').hidden = false;
   ui.sig.modal = null;
   renderModal();
-  $('#dlg-close').focus();
+  ($('#field [tabindex]', body) || $('#dlg-close')).focus();   // boşluk tuşu oyunda kullanılır, pencereyi kapatmasın
 }
 function closeModal() {
   disposePuzzle?.();
@@ -618,10 +735,33 @@ function closeModal() {
   if (ui) ui.modal = null;
   $('#modal').hidden = true;
 }
+function passThrough(room) {
+  passLock(P, room);
+  showRoom();
+}
+// Hortum takma, dış onarım ya da ani arıza penceresi
+function renderField() {
+  const { type, key } = ui.modal;
+  if (type === 'lock') {
+    body.innerHTML = `<h2 id="dlg-title">${SUIT.name}</h2>${hint(SUIT.hint)}<div class="solo-task" id="field"></div>`;
+    disposePuzzle = FIELD.suit($('#field'), () => { closeModal(); passThrough('outside'); }, CREW[P.role].hue);
+    return;
+  }
+  const ev = type === 'event' && S.events.find((e) => e.id === key);
+  if (type === 'event' ? !ev : S.outside[key]) { closeModal(); return; }
+  const kind = ev ? ev.kind : key, info = ev ? EVENTS[kind] : OUTSIDE[kind];
+  body.innerHTML = `<h2 id="dlg-title">${info.name}</h2>${hint(info.hint)}<div class="solo-task" id="field"></div>`;
+  disposePuzzle = FIELD[kind]($('#field'), () => {
+    act(type, ev ? { id: key } : { key });
+    closeModal();
+    renderAll(true);
+  });
+}
 function renderModal() {
   disposePuzzle?.();
   disposePuzzle = null;
   if (!ui.modal) return;
+  if (['outside', 'event', 'lock'].includes(ui.modal.type)) return renderField();
   if (ui.modal.type === 'depot') return renderDepot();
   if (ui.modal.type === 'mod') renderModule(ui.modal.key);
   else renderRocket();
@@ -662,7 +802,7 @@ function supplyBoard() {
     <div class="supply-list">${Object.entries(MODULES).map(([key,m]) =>
       `<div class="supply-row"><strong>${moduleIcons[key]}${m.short}</strong>
       ${S.modules[key].status !== 'broken' ? '<span>✓ ' + E.statusText(S.modules[key].status) + '</span>' :
-        Object.keys(m.needs).map(k => `<span class="${bag.includes(k) ? 'packed' : ''}">${partIcon(k)}${bag.includes(k) ? '✓ ' : ''}<i>${STOCK[k].label}</i></span>`).join('')}
+        S.modules[key].hit ? '<span>Parça gerekmez</span>' : Object.keys(m.needs).map(k => `<span class="${bag.includes(k) ? 'packed' : ''}">${partIcon(k)}${bag.includes(k) ? '✓ ' : ''}<i>${STOCK[k].label}</i></span>`).join('')}
       </div>`).join('')}</div>`;
 }
 function inventory() {
@@ -937,7 +1077,7 @@ function updateSummary(k) {
     ${list(errors.slice(0, 1), 'errs')}
     <div class="actions">
       <button class="primary" id="go" ${chk.ok ? '' : 'disabled'}>${k === 'life' ? '<span aria-hidden="true">✓</span><span class="sr">Onar</span>' : 'Görevi başlat'}</button>
-      ${k === 'life' ? '' : '<span class="note">' + m.minutes + ' dk</span>'}
+      ${k === 'life' ? '' : '<span class="note">' + E.repairMinutes(S, k) + ' dk</span>'}
     </div>`;
   $('#go').onclick = start;
 }
@@ -946,15 +1086,17 @@ function renderRocket() {
   const checks = E.launchChecks(S);
   const vchk = E.checkVerify(S);
   const ok = E.canLaunch(S);
+  const long = S.mode === 'long';
   const why = E.allFixed(S) && !S.verified && !S.verifying ? vchk.errors.slice(0, 1) : [];
   body.innerHTML = `<h2 id="dlg-title">Dönüş kapsülü</h2>
-    ${hint(S.verified ? "Kapsül dolunca Kalkış’a bas." : "Üç modülü onar, ardından son kontrolü başlat.")}
+    ${hint(long ? (S.verified ? 'Kapsül dolunca Güç ve Yönelim odalarındaki şalterleri birlikte çekin.' : 'Üç modülü ve dış görevleri bitir, ardından son kontrolü başlat.')
+    : S.verified ? 'Kapsül dolunca Kalkış’a bas.' : 'Üç modülü onar, ardından son kontrolü başlat.')}
     <ul class="checks slim">${checks.map((c) => `<li class="${c.ok ? 'ok' : ''}"><span>${c.label}</span><em>${c.detail}</em></li>`).join('')}</ul>
     ${list(why, 'errs')}
-    <div class="actions"><button class="ghost-btn" id="do-verify" ${vchk.ok ? '' : 'disabled'}>Son kontrol · ${ROCKET.verify.minutes} dk</button>
-    <button class="primary go" id="do-launch" ${ok ? '' : 'disabled'}>Kalkış</button></div>`;
+    <div class="actions"><button class="ghost-btn" id="do-verify" ${vchk.ok ? '' : 'disabled'}>Son kontrol · ${E.verifyMinutes(S)} dk</button>
+    ${long ? '' : `<button class="primary go" id="do-launch" ${ok ? '' : 'disabled'}>Kalkış</button>`}</div>`;
   $('#do-verify').onclick = () => act('verify');
-  $('#do-launch').onclick = () => act('launch');
+  if (!long) $('#do-launch').onclick = () => act('launch');
 }
 
 // ================= HUD ve görev paneli =================
@@ -984,8 +1126,83 @@ function renderProgress() {
     `<li class="${t.active ? 'active' : ''}">${esc(t.label)}${t.active ? '<small>Sürüyor</small>' : ''}</li>`
   ).join('') || '<li>Tamamlandı</li>');
 }
+const ICONS = {
+  fire: '<path fill="#ff5a3c" d="M16 2C19 9 27 13 27 21A11 9 0 0 1 5 21C5 14 10 13 11 7C14 9 15 6 16 2Z"/><path fill="#ffd257" d="M16 14C18 18 21 20 21 24A5 5 0 0 1 11 24C11 20 15 19 16 14Z"/>',
+  leak: '<circle cx="16" cy="16" r="11" fill="#060d23" stroke="#a6bff3" stroke-width="3"/><path d="M16 5L13 13L5 15M27 16L19 18L17 27" stroke="#5fd4ff" stroke-width="3" fill="none"/>',
+  fuse: '<path fill="#ffd257" d="M18 2L6 18H14L12 30L26 13H17Z"/>',
+};
+// Uzun görev: kapı, dış görevler, kollar, arızalar, fırtına ve geri sayım
+function renderLong() {
+  const long = S.mode === 'long';
+  paintModes();
+  stage.classList.toggle('long', long);
+  stage.classList.toggle('airlock-open', S.airlock);
+  stage.classList.toggle('clamped', S.clamped);
+  setIfChanged('#t-airlock', S.airlock ? 'Uzaya çık' : 'Uzay · önce güç');
+  for (const k of Object.keys(OUTSIDE)) {
+    stage.classList.toggle(`ok-${k}`, S.outside[k]);
+    $(`#o-${k}`).className = `zone ${S.outside[k] ? 'fixed' : 'broken'}`;
+    $(`#ot-${k}`).className = `tag ${S.outside[k] ? 'fixed' : 'broken'}`;
+  }
+  for (const [what, spots, open, done] of [['clamps', CLAMPS, E.clampsOpen(S), S.clamped], ['switches', SWITCHES, E.switchesOpen(S), S.countdown != null]]) {
+    spots.forEach((w, i) => {
+      const on = done || S[what][i] > S.t;
+      const el = $(`#${what}-${i}`);
+      const cls = `lever ${open || done ? 'open' : ''} ${on ? 'on' : ''}`;
+      if (el.className !== cls) el.className = cls;
+      const left = !done && on ? Math.ceil((S[what][i] - S.t) / S.rate) : '';
+      const text = String(left || w.label || (what === 'clamps' ? i + 1 : ''));
+      if (el.lastChild.textContent !== text) el.lastChild.textContent = text;
+    });
+  }
+  setIfChanged('#events', S.events.map((e) => {
+    const at = EVENT_SPOTS[e.spot], pct = Math.ceil(e.left / e.total * 20) * 5;
+    return `<div class="event ${e.kind}" style="left:${at.x}px;top:${at.y}px"><svg viewBox="0 0 32 32" aria-hidden="true">${ICONS[e.kind]}</svg>
+      <div class="tag">${EVENTS[e.kind].name}<span class="pb"><i style="width:${pct}%"></i></span></div></div>`;
+  }).join(''));
+  const storm = S.storm;
+  box.classList.toggle('storm-warn', storm?.phase === 'warn');
+  box.classList.toggle('storm-hit', storm?.phase === 'hit');
+  const sec = (n) => Math.ceil(n / S.rate);
+  let alert = '';
+  if (S.countdown != null) alert = `<b class="count">${sec(S.countdown)}</b>`;
+  else if (storm?.phase === 'warn') alert = `<b>Güneş fırtınası</b> O₂ odasına! <b>${sec(storm.left)}</b>`;
+  else if (storm) alert = '<b>Güneş fırtınası</b>';
+  else if (S.events.length && P?.room !== 'station') alert = `<b>${S.events.map((e) => EVENTS[e.kind].name).join(' · ')}</b> İstasyonda!`;
+  setIfChanged('#alert', alert);
+  $('#alert').hidden = !alert || !ui.started || ui.ended;
+
+  // Fırtına uyarısı ya da geri sayım açık pencereyi kapatır; herkes koşabilsin.
+  const urgent = storm?.phase === 'warn' ? 'storm' : S.countdown != null ? 'count' : '';
+  if (urgent && ui.urgent !== urgent) { closeModal(); toggleDrawer(false); }
+  ui.urgent = urgent;
+  // Fırtınanın bozduğu modülün bulmacası baştan çözülür.
+  for (const k of Object.keys(MODULES)) {
+    const hit = !!S.modules[k].hit;
+    if (hit && !ui.hits[k]) {
+      ui.plans[k] = { parts: {}, puzzleOk: false, lines: null };
+      if (k === 'life') ui.cache.life = E.newTanks();
+      if (k === 'nav') ui.cache.nav = {};
+      if (k === 'power') { ui.cache.power = { circuit: newCircuit(), loaded: null }; if (S.circuit) ui.cache.power.circuit.cells = copyCells(S.circuit); }
+      toast(MODULES[k].short, 'Fırtınada yeniden bozuldu.');
+    }
+    ui.hits[k] = hit;
+  }
+  if (ui.modal?.type === 'event' && !S.events.some((e) => e.id === ui.modal.key)) closeModal();
+  if (ui.modal?.type === 'outside' && S.outside[ui.modal.key]) closeModal();
+}
+// Sığınağa yetişemeyenleri yalnız ev sahibi / tek oyuncu sayar.
+function checkStorm() {
+  if (!E.stormDue(S)) return;
+  const late = Object.values(players).filter((p) => p.room !== 'station' || !inZone(p.isMe ? p : { x: p.tx ?? p.x, y: p.ty ?? p.y }, SHELTER, 6));
+  E.resolveStorm(S, late.length);
+  if (late.length) toastAll('Sığınağa yetişemedi', late.map(label).join(', '), '');
+  else toastAll('Ekip', 'Fırtına atlatıldı.');
+  pushState();
+}
 function renderHUD() {
   if (!S) return;
+  renderLong();
   const left = E.remaining(S);
   const bar = $('#left');
   const fraction = Math.max(0, Math.min(1, left / SIM.TOTAL_MIN));
@@ -999,6 +1216,8 @@ function renderHUD() {
   const n = E.nova(S, session.me);
   $('#nova-text').textContent = P?.room === 'depot'
     ? (myBag().length && n.target !== 'depot' ? 'İstasyona dönmek için yukarı yürü.' : 'Sandık aşağıda. E ile aç, parçalarını al.')
+    : P?.room === 'outside' && !['outside', 'shelter'].includes(n.target) ? 'İçerisi seni bekliyor. Kapağa dön.'
+    : P?.room === 'outside' && n.target === 'outside' && E.outsideLeft(S).length ? 'Kırmızı işaretli arızaları onar.'
     : n.text;
 
   for (const [k, m] of Object.entries(MODULES)) {
@@ -1023,7 +1242,7 @@ function renderHUD() {
   if (job && $('#left-min')) $('#left-min').textContent = `${Math.ceil(job.left)} dk`;
 
   // açık pencere: durum değişince yeniden çiz (bulmaca ilerlemesi ve seçimler korunur)
-  if (ui.modal) {
+  if (ui.modal && !['outside', 'event', 'lock'].includes(ui.modal.type)) {
     const sig = ui.modal.type === 'depot' ? depotSignature() : JSON.stringify([S.modules, S.circuit, myBag(), S.verified, S.verifying,
       ui.modal.type === 'rocket' ? E.launchChecks(S).map((c) => c.ok) : 0]);
     if (ui.sig.modal !== sig) { const first = ui.sig.modal == null; ui.sig.modal = sig; if (!first) renderModal(); }
@@ -1058,7 +1277,7 @@ function updatePrompt() {
   promptEl.hidden = false;
   promptEl.textContent = 'E';
   promptEl.style.left = `${P.x}px`;
-  promptEl.style.top = `${P.y - 112}px`;
+  promptEl.style.top = `${P.y - (P.room === 'outside' ? 70 : 112)}px`;
 }
 
 // ================= kar =================
@@ -1268,14 +1487,16 @@ function frame(now) {
   last = now;
   // simülasyon saati yalnız solo ve ev sahibinde ilerler
   if (session.mode && session.mode !== 'client' && ui.started && !S.failed && !S.launched) {
+    S.crew = Object.keys(players).length;
     if (ui.ff > 0) {
       const d = Math.min(ui.ff, dt * 18);
       ui.ff -= d;
       E.advance(S, d);
       if (ui.ff <= 0) { ui.ff = 0; const cb = ui.ffDone; ui.ffDone = null; cb?.(); }
     } else if (!ui.paused && !(session.mode === 'solo' && ui.modal)) {
-      E.advance(S, dt * SIM.RATE * (ui.fast ? SIM.FAST : 1));
+      E.advance(S, dt * S.rate * (ui.fast ? SIM.FAST : 1));
     }
+    checkStorm();
   }
   if (P && !ui.modal && !ui.paused && !overlayOpen()) {
     const { room, y } = P;
@@ -1288,15 +1509,16 @@ function frame(now) {
       p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k;
     }
     p.el.hidden = p.room !== P?.room;
+    if (p.hose && (p.el.hidden || p.room !== 'outside')) dropHose(p);
     if (!p.el.hidden) drawWalker(p, dt);
   }
   updatePrompt();
-  if (P?.room === 'depot') snowCtx.clearRect(0, 0, MAP_W, MAP_H);
+  if (P && P.room !== 'station') snowCtx.clearRect(0, 0, MAP_W, MAP_H);
   else snow(dt);
-  if (ui.started && !ui.ended && !reduced && P?.room !== 'depot') shipEffects(dt);
+  if (ui.started && !ui.ended && !reduced && P?.room === 'station') shipEffects(dt);
   hudT += dt;
   if (hudT > 0.12) { hudT = 0; renderHUD(); }
-  if (S.failed && !ui.ended && session.mode !== 'client') { closeModal(); showEnd(false); pushState(); }
+  if ((S.failed || S.launched) && !ui.ended && session.mode !== 'client') { closeModal(); showEnd(!!S.launched); pushState(); }
   requestAnimationFrame(frame);
 }
 

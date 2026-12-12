@@ -151,24 +151,29 @@ function mqttConnect(index, will) {
       connectTimeout: 6000, reconnectPeriod: 2000, keepalive: 20, clean: true, will,
     });
     const timer = setTimeout(() => { c.end(true); reject(new Error('timeout')); }, 7000);
-    c.once('connect', () => { clearTimeout(timer); resolve(c); });
-    c.once('error', () => { clearTimeout(timer); c.end(true); reject(new Error('error')); });
+    let up = false;
+    c.once('connect', () => { up = true; clearTimeout(timer); resolve(c); });
+    // ilk bağlantıdan sonraki hatalarda kapatma: istemci kendisi yeniden bağlanır
+    c.on('error', () => { if (up) return; clearTimeout(timer); c.end(true); reject(new Error('error')); });
   });
 }
+const NO_BROKER = 'İnternet bağlantı sunucularına ulaşılamadı. Ağ engelliyor olabilir: telefon hotspot\'u deneyin ya da oyunu "npm start" ile yerel sunucudan açın.';
 async function mqttAny(will) {
   const order = [info.broker, ...BROKERS.keys()].filter((v, i, a) => a.indexOf(v) === i);
   for (const i of order) {
     try { const c = await mqttConnect(i, will); info.broker = i; return c; } catch { /* sıradakini dene */ }
   }
-  throw new Error('İnternet bağlantı sunucularına ulaşılamadı. Ağ engelliyor olabilir: telefon hotspot\'u deneyin ya da oyunu "npm start" ile yerel sunucudan açın.');
+  throw new Error(NO_BROKER);
 }
 // Bir konudaki retained mesajı kısa süre bekle (oda var mı?)
 function peekRetained(c, t, ms = 1500) {
   return new Promise((resolve) => {
-    let got = null;
-    const onMsg = (tp, payload) => { if (tp === t && payload.length) got = dec(payload); };
+    let timer;
+    const done = (got) => { clearTimeout(timer); c.removeListener('message', onMsg); c.unsubscribe(t); resolve(got); };
+    const onMsg = (tp, payload) => { if (tp === t && payload.length) done(dec(payload)); };
     c.on('message', onMsg);
-    c.subscribe(t, () => setTimeout(() => { c.removeListener('message', onMsg); c.unsubscribe(t); resolve(got); }, ms));
+    timer = setTimeout(() => done(null), ms);
+    c.subscribe(t);
   });
 }
 
@@ -188,26 +193,49 @@ async function mqttHost(code, h) {
     if (peers.has(id)) h.onMsg(msg, id);
   });
   c.subscribe(topic(code, 'up', '+'));
-  c.publish(hostTopic, enc({ alive: true, at: Date.now() }), { retain: true, qos: 1 });
+  // Bağlantı bir an koparsa aracı oda ilanını siler (will); yeniden bağlanınca ve düzenli aralıkla tekrar ilan et.
+  const announce = () => c.connected && c.publish(hostTopic, enc({ alive: true, at: Date.now() }), { retain: true, qos: 1 });
+  announce();
+  c.on('connect', announce);
+  const beat = setInterval(announce, 4000);
   addEventListener('beforeunload', () => c.publish(hostTopic, '', { retain: true }));
   return {
     transport: 'internet',
     broadcast: (msg) => peers.size && c.publish(topic(code, 'down', 'all'), enc(msg)),
     sendTo: (id, msg) => c.publish(topic(code, 'down', id), enc(msg)),
-    close: () => { c.publish(hostTopic, '', { retain: true }); c.end(); },
+    close: () => { clearInterval(beat); c.publish(hostTopic, '', { retain: true }); c.end(); },
   };
+}
+// Ev sahibi ilk aracıya ulaşamayıp yedeğe geçmiş olabilir: odayı bütün aracılarda aynı anda ara.
+function mqttFind(code, will) {
+  return new Promise((resolve, reject) => {
+    let left = BROKERS.length, reached = false, found = false;
+    BROKERS.forEach(async (_, i) => {
+      let c = null;
+      try {
+        c = await mqttConnect(i, will);
+        reached = true;
+        const host = found ? null : await peekRetained(c, topic(code, 'host'), 5000);
+        if (!found && host?.alive) { found = true; info.broker = i; resolve(c); } else c.end(true);
+      } catch { /* bu aracıya ulaşılamadı */ }
+      if (--left === 0 && !found) reject(new Error(reached ? 'Oda bulunamadı. Kodu ve ev sahibinin oda açtığını kontrol edin.' : NO_BROKER));
+    });
+  });
 }
 async function mqttJoin(code, h) {
   const me = rid();
   const up = topic(code, 'up', me);
-  const c = await mqttAny({ topic: up, payload: enc({ t: '_bye' }), qos: 0, retain: false });
-  const host = await peekRetained(c, topic(code, 'host'), 1500);
-  if (!host || !host.alive) { c.end(true); throw new Error('Oda bulunamadı. Kodu ve ev sahibinin oda açtığını kontrol edin.'); }
+  const c = await mqttFind(code, { topic: up, payload: enc({ t: '_bye' }), qos: 0, retain: false });
   return new Promise((resolve, reject) => {
-    let alive = false;
+    let alive = false, lost = null;
     const timer = setTimeout(() => { c.end(true); reject(new Error('Ev sahibinden yanıt gelmedi.')); }, 10000);
     c.on('message', (t, payload) => {
-      if (t === topic(code, 'host')) { if (!payload.length && alive) h.onLeave(); return; }
+      if (t === topic(code, 'host')) {
+        // ilan boşaldıysa ev sahibi kısa süreli kopmuş olabilir: geri gelmesi için bekle
+        clearTimeout(lost);
+        if (!payload.length && alive) lost = setTimeout(h.onLeave, 10000);
+        return;
+      }
       const msg = dec(payload);
       if (!msg) return;
       if (!alive && msg.t === 'welcome') {

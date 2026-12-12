@@ -29,7 +29,7 @@ npm test             # simülasyon kuralları testleri
   Diğer bilgisayarlar:    http://192.168.1.23:5173/
 ```
 
-Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=20` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
+Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=25` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
 
 `index.html`'e çift tıklamak çalışmaz (tarayıcı ES modüllerini dosyadan yüklemez); oyunu her zaman bir sunucudan açın.
 
@@ -96,6 +96,23 @@ Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama karar
 3. **Uygulama** · Onarımlar arka planda aynı anda ilerleyebilir.
 4. **Kalkış:** Üç modül onarılınca kapsülde son kontrolü başlat. Kapsül şarjı %100 ve O₂ ≥ %20 olduğunda kalkış izni verilir.
 
+### Kısa ve uzun görev
+
+Odayı kuran lobide, tek oyuncu başlarken seçer. **Kısa** yalnız üç onarım ve kalkıştır (sunum için). **Uzun** görevde 1 gerçek saniye yarım simülasyon dakikasıdır (toplam 12 dakika) ve şunlar eklenir:
+
+| Bölüm | Ne yapılır |
+|---|---|
+| Uzay yürüyüşü | Güç onarılınca sol alttaki hava kilidi açılır. Oksijen hortumunu kaska tak, dışarı süzül. Hortum astronotu kapağa bağlar. Üç dış onarım üç kişi tarafından aynı anda yapılabilir. |
+| Gövde çatlağı | Hava kaçıran çatlağı kaynak makinesiyle kapat. |
+| Güneş paneli | Kırık hücreleri söküp yenisini tak, kopuk kabloları renk ve işaretine göre bağla. |
+| Anten | Frekans ve güç kaydırıcılarıyla dalgayı eşle (3 kanal). |
+| Kapsül kilitleri | Onarımlar bitince kapsülü tutan üç kolu birlikte çekin. Tek oyuncuda kollar daha uzun süre çekili kalır. |
+| Ani arızalar | Yangın, gövde deliği, sigorta. Yetişilmezse enerji, O₂ ya da kapsül şarjı düşer. |
+| Güneş fırtınası | 20 saniyede herkes O₂ odasına. Geç kalan olursa onarılmış bir modül bozulur (yeni parça istemez). |
+| Kalkış | Güç ve Yönelim odalarındaki iki şalter birlikte çekilir, 8 saniyelik geri sayım başlar. |
+
+Sayılar `js/data.js` sonundaki `MODES`, `HOLD`, `EVENTS` ve `STORM` içindedir.
+
 ### Modüller ve bulmacalar
 
 | Modül | Süre | Parçalar | Prosedür | Kapsülde görünen |
@@ -139,9 +156,12 @@ js/data.js            # senaryo: tüm sayılar, sensörler, mürettebat
 js/engine.js          # simülasyon motoru: advance(), kurallar, doğrulama, NOVA
 js/world.js           # yürünebilir alanlar ve oyuncu hareketi
 js/puzzles.js         # devre kartı, buz çözme ve O₂ dolumu, jiroskop
+js/field.js           # dış görevlerin ve ani arızaların kısa oyunları
 js/main.js            # arayüz, oyun döngüsü, oturum (solo / ev sahibi / katılımcı), final
 js/net.js             # bağlantı katmanı: yerel sunucu (WebSocket), internet (MQTT), BroadcastChannel
 js/vendor/            # mqtt.js, qrcode-generator (CDN'siz çalışsın diye repoda)
+assets/outside.jpg    # uzaydan istasyon; hasarlı yerler break_*.png ile üstüne biner
+assets/space_*.png    # dış onarım parçaları (hücre, plaka, kaynak, hortum ucu)
 assets/station.png    # harita (görseldeki astronotlar, logo ve saat silinmiş)
 assets/astronaut.png  # oyuncu sprite'ı (haritadan kesildi)
 assets/astronaut_walk.png # 8 kareli sprite sheet: 0-3 yürüme, 4-7 bekleme/nefes (oyuncular kask rengiyle ayrılır)
@@ -151,6 +171,7 @@ tools/extract_npcs.py # görseldeki astronotları keser, yerlerini zeminle doldu
 tools/remove_mert.py  # konsol önündeki astronotu siler
 tools/build_walk.py   # tek sprite'tan yürüme + nefes alma animasyonu üretir
 tests/engine.test.js  # simülasyon testleri
+tests/long.test.js    # uzun görev testleri
 .github/workflows/pages.yml  # main'e push → test → GitHub Pages
 ```
 
@@ -184,11 +205,10 @@ Oyuncu için kullanılan değerler: `55 29 32 --durus sag --yakin 3`.
 
 ## Yol haritası
 
-- [ ] Rastgele olay: 120. dakikada güneş fırtınası (iletişim kesilir, NOVA yeni öncelik önerir)
 - [ ] Alternatif plan karşılaştırması: aynı arıza için iki planın süre/enerji/parça tablosu
 - [ ] Ses: alarm, onarım tamamlandı, kalkış geri sayımı (sessiz mod düğmesiyle)
 - [ ] Mobil için ekran üstü yön tuşları
-- [ ] Zorluk seviyeleri (`SIM.RATE`, başlangıç O₂/enerji)
+- [ ] Zorluk seviyeleri (`MODES`, başlangıç O₂/enerji)
 - [ ] Kalkış anında haritada kapsülün yükselme animasyonu
 
 ## 5 dakikalık sunum akışı
