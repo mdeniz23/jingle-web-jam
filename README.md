@@ -8,24 +8,41 @@ Oyun **tek başına** ya da **4 bilgisayara kadar ekip hâlinde** oynanır. Her 
 
 ## Hızlı başlangıç
 
-ES modülleri kullandığımız için dosyayı çift tıklayarak açmak çalışmaz; küçük bir yerel sunucu gerekir.
+Node.js 18+ gerekir. Derleme adımı yok: düz HTML + CSS + JavaScript (ES modules).
 
 ```bash
-git clone https://github.com/<kullanici>/jingle-web-jam.git
+git clone https://github.com/mdeniz23/jingle-web-jam.git
 cd jingle-web-jam
-npm start            # http://localhost:5173  (npx serve)
-# veya: python3 -m http.server 5173
-npm test             # simülasyon kuralları testleri (Node 18+)
+npm install          # ilk sefer (yalnız "ws" paketi)
+npm start            # oyunu açar ve ekrana diğer bilgisayarların adresini yazar
+npm test             # simülasyon kuralları testleri
 ```
 
-Derleme adımı ve bağımlılık yok: düz HTML + CSS + JavaScript (ES modules).
+`npm start` çıktısı:
+
+```
+  Bu bilgisayar:          http://localhost:5173/
+  Diğer bilgisayarlar:    http://192.168.1.23:5173/
+```
+
+`index.html`'e çift tıklamak çalışmaz (tarayıcı ES modüllerini dosyadan yüklemez); oyunu her zaman bir sunucudan açın.
 
 ## Çok oyunculu: diğer bilgisayarlar nasıl bağlanır?
 
-Sunucu yok. **Ev sahibi** bilgisayar (sunumda projektöre bağlı olan) simülasyonu çalıştırır; diğerleri ona WebRTC ile doğrudan bağlanır. Eşleşme için PeerJS'in ücretsiz sinyal sunucusu kullanılır, API anahtarı gerekmez.
+**Ev sahibi** bilgisayar (sunumda projektöre bağlı olan) simülasyonu çalıştırır, diğerleri ona bağlanır. Oyun nereden açıldığına göre bağlantı yolunu kendisi seçer:
 
-1. Ev sahibi siteyi açar → **Oda aç**. Ekranda 4 harfli kod (ör. `ZFTX`), katılma adresi ve QR kod çıkar.
-2. Diğer bilgisayarlar ya da telefonlar aynı adresi açar, kodu girip **Katıl**'a basar veya QR'ı okutur (`?oda=ZFTX`).
+| Oyun nereden açıldı | Bağlantı | Ne gerekir |
+|---|---|---|
+| `npm start` (yerel sunucu) | **WebSocket**, sunucu üzerinden | Herkes aynı Wi-Fi'da veya aynı telefon hotspot'unda. İnternet gerekmez. **Sunumda önerilen yol.** |
+| GitHub Pages | **WebRTC**, PeerJS'in ücretsiz sinyal sunucusuyla | İnternet; ağ WebRTC'yi engellememeli. Repo public olmalı (GitHub Free'de private repo Pages yayınlamaz). |
+| Herhangi biri + `?yerel` | BroadcastChannel | Yalnız aynı tarayıcının sekmeleri (tek bilgisayarda test). |
+
+Claude'daki önizleme sayfası tarayıcı kısıtlamaları yüzünden oda açamaz; orası yalnız tek oyunculu önizleme içindir.
+
+Adımlar:
+
+1. Ev sahibi oyunu açar → **Oda aç**. Ekranda 4 harfli kod (ör. `ZFTX`), katılma adresi ve QR kod çıkar.
+2. Diğer bilgisayarlar ya da telefonlar o adresi açar, kodu girip **Katıl**'a basar veya QR'ı okutur.
 3. Her katılan sıradaki rolü alır (Deniz → Dr. Elif → Pilot Mert) ve **ortada belirir**. En fazla 4 kişi.
 4. Ev sahibi **Görevi başlat** dediğinde süre işlemeye başlar. Geç katılan da ortada belirir.
 5. Herkes kendi astronotunu yürütür; onarım planları, taramalar, şarj ve kalkış kararları ev sahibine gider, orada doğrulanıp herkese yayınlanır.
@@ -36,16 +53,15 @@ Sunucu yok. **Ev sahibi** bilgisayar (sunumda projektöre bağlı olan) simülas
 | Konumlar | Her oyuncu kendi konumunu saniyede 15 kez gönderir, diğerleri yumuşatılarak çizilir |
 | Pencere açıkken | Tek oyunculuda süre durur; ekip oyununda akmaya devam eder (ekip baskısı) |
 | Duraklat / hızlandır / sıfırla | Yalnız ev sahibi |
-| Bağlantı kopması | 6 sn ses vermeyen oyuncu istasyondan düşer; yeniden katılınca ortada belirir |
-| İnternetsiz test | Adrese `?yerel` ekleyin: aynı tarayıcının sekmeleri BroadcastChannel ile bağlanır |
+| Bağlantı kopması | Ses vermeyen oyuncu istasyondan düşer; yeniden katılınca ortada belirir |
 
 ### Sunum günü kontrol listesi
 
-- Site GitHub Pages'te yayında olmalı (WebRTC için HTTPS şart; `localhost` da çalışır).
-- **Yarışma Wi-Fi'ı WebRTC'yi engelleyebilir** (misafir ağları cihazları birbirinden yalıtır). Yedek: ekibin tüm cihazları aynı **telefon hotspot'una** bağlansın.
-- Prova: sunumdan önce iki bilgisayarla oda açıp katılmayı deneyin.
-- B planı: bağlantı kurulamazsa ev sahibi **Tek başına** modunda oynar; ya da sunum bilgisayarında `?yerel` ile iki sekme açılıp yan yana gösterilir.
-- Jüri katılımı için lobideki QR'ı projektörde gösterin: telefonla okutan jüri üyesi istasyonda belirir (dokunarak yürür).
+1. Sunum bilgisayarında `npm start`. macOS "node gelen bağlantıları kabul etsin mi?" diye sorarsa **İzin Ver**.
+2. Ekibin tüm cihazları **aynı ağa** bağlansın. Yarışma Wi-Fi'ı cihazları birbirinden yalıtabilir, en garantisi sunum bilgisayarını bir **telefon hotspot'una** bağlayıp diğerlerini de oraya bağlamak.
+3. Sunum bilgisayarı tarayıcıda `http://localhost:5173` → **Oda aç**. Lobideki adres ve QR otomatik olarak ağ adresini (`http://192.168…:5173`) gösterir.
+4. Diğerleri QR'ı okutur ya da adresi yazar → kodu girer → ortada belirir.
+5. Prova: sunumdan önce aynı düzenle bir kez deneyin. B planı: **Tek başına** modu.
 
 ## Nasıl oynanır
 

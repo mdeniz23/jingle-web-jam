@@ -8,7 +8,7 @@ import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN, SPAWN_OFFSE
 import * as E from './engine.js';
 import { MAP_W, MAP_H, findPath, createPlayer, stepPlayer } from './world.js';
 import { powerPuzzle, pipePuzzle, calibPuzzle, newPipes } from './puzzles.js';
-import { newCode, cleanCode, hostRoom, joinRoom, useLocal } from './net.js';
+import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -304,7 +304,9 @@ $('#join-form').addEventListener('submit', (e) => { e.preventDefault(); startCli
 $('#join-code').addEventListener('input', (e) => { e.target.value = cleanCode(e.target.value); });
 
 function joinUrl() {
-  const u = new URL(location.href);
+  // yerel sunucuda ev sahibi "localhost" ile açtıysa, diğerleri için ağ adresini kullan
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const u = new URL(netInfo.transport === 'ws' && local && netInfo.lan[0] ? netInfo.lan[0] : location.href);
   u.search = ''; u.hash = '';
   u.searchParams.set('oda', session.code);
   if (useLocal()) u.searchParams.set('yerel', '');
@@ -318,7 +320,7 @@ function openLobby() {
   $('#btn-begin').hidden = session.mode !== 'host' || ui.started;
   $('#lobby-note').textContent = (session.mode === 'host'
     ? (ui.started ? 'Görev sürüyor. Geç katılanlar ortada belirir.' : 'Süre siz başlatınca işlemeye başlar. Geç katılanlar da ortada belirir.')
-    : 'Görevi ev sahibi başlatır.') + ` Bağlantı: ${session.transport === 'yerel' ? 'yerel (aynı tarayıcının sekmeleri)' : 'WebRTC (farklı bilgisayarlar)'}.`;
+    : 'Görevi ev sahibi başlatır.') + ` Bağlantı: ${{ yerel: 'yerel (aynı tarayıcının sekmeleri)', ws: 'yerel sunucu (aynı Wi-Fi\'daki bilgisayarlar)', webrtc: 'WebRTC / internet (farklı bilgisayarlar)' }[session.transport]}.`;
   try {
     const qr = window.qrcode(0, 'M');
     qr.addData(joinUrl()); qr.make();
@@ -807,6 +809,10 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+detect().then((i) => {
+  const t = { ws: 'Yerel sunucu bulundu: aynı Wi-Fi\'daki bilgisayarlar bağlanabilir.', webrtc: 'İnternet üzerinden bağlanılır (WebRTC).', yerel: 'Test modu: yalnız bu tarayıcının sekmeleri bağlanır.' }[i.transport];
+  if (!$('#intro-msg').textContent) $('#intro-msg').textContent = t;
+});
 newGame();
 fit();
 renderAll(true);
