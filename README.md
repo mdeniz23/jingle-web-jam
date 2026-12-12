@@ -29,7 +29,7 @@ npm test             # simülasyon kuralları testleri
   Diğer bilgisayarlar:    http://192.168.1.23:5173/
 ```
 
-Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=25` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
+Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=26` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
 
 `index.html`'e çift tıklamak çalışmaz (tarayıcı ES modüllerini dosyadan yüklemez); oyunu her zaman bir sunucudan açın.
 
@@ -95,6 +95,7 @@ Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama karar
 2. **Onarım** · Yalnızca kendi çantandaki doğru parçalarla onarım başlatabilirsin.
 3. **Uygulama** · Onarımlar arka planda aynı anda ilerleyebilir.
 4. **Kalkış:** Üç modül onarılınca kapsülde son kontrolü başlat. Kapsül şarjı %100 ve O₂ ≥ %20 olduğunda kalkış izni verilir.
+5. **Eve dönüş:** Paraşütle Dünya'ya süzülürken yanan parçalardan kaç (← →); roket arkada dağlara düşer. Sonra kısa parkuru koşup (← → koş, ↑ zıpla) eve gir. Ekip birbirini görür, kapıda en çok 45 saniye beklenir. **Atla** ile geçilebilir.
 
 ### Kısa ve uzun görev
 
@@ -157,11 +158,14 @@ js/engine.js          # simülasyon motoru: advance(), kurallar, doğrulama, NOV
 js/world.js           # yürünebilir alanlar ve oyuncu hareketi
 js/puzzles.js         # devre kartı, buz çözme ve O₂ dolumu, jiroskop
 js/field.js           # dış görevlerin ve ani arızaların kısa oyunları
+js/landing.js         # paraşütle iniş ve eve giden parkur
 js/main.js            # arayüz, oyun döngüsü, oturum (solo / ev sahibi / katılımcı), final
 js/net.js             # bağlantı katmanı: yerel sunucu (WebSocket), internet (MQTT), BroadcastChannel
 js/vendor/            # mqtt.js, qrcode-generator (CDN'siz çalışsın diye repoda)
 assets/outside.jpg    # uzaydan istasyon; hasarlı yerler break_*.png ile üstüne biner
 assets/space_*.png    # dış onarım parçaları (hücre, plaka, kaynak, hortum ucu)
+assets/land_*         # iniş ve parkur görselleri
+assets/fx_*, ui_*     # arıza işaretleri, kollar, kısa oyun panelleri
 assets/station.png    # harita (görseldeki astronotlar, logo ve saat silinmiş)
 assets/astronaut.png  # oyuncu sprite'ı (haritadan kesildi)
 assets/astronaut_walk.png # 8 kareli sprite sheet: 0-3 yürüme, 4-7 bekleme/nefes (oyuncular kask rengiyle ayrılır)

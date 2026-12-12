@@ -4,14 +4,15 @@
 //   solo   : tek bilgisayar. Pencere açıkken simülasyon durur.
 //   host   : görev kontrolü (sunum bilgisayarı). Simülasyonu tek başına bu çalıştırır, durumu herkese yayınlar.
 //   client : odaya katılan bilgisayar. Kendi astronotunu yürütür, kararlarını ev sahibine gönderir.
-import { drawEpilogue, paintEarth } from './scenes.js?v=25';
+import { drawEpilogue, paintEarth } from './scenes.js?v=26';
 import { SIM, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN,
-  MODES, OUTSIDE, HATCH, LOCK, SUIT, CLAMPS, SWITCHES, EVENTS, EVENT_SPOTS, SHELTER } from './data.js?v=25';
-import { FIELD } from './field.js?v=25';
-import * as E from './engine.js?v=25';
-import { DEPOT, MAP_W, MAP_H, createPlayer, stepPlayer, passLock } from './world.js?v=25';
-import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=25';
-import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=25';
+  MODES, OUTSIDE, HATCH, LOCK, SUIT, CLAMPS, SWITCHES, EVENTS, EVENT_SPOTS, SHELTER } from './data.js?v=26';
+import { FIELD } from './field.js?v=26';
+import { playLanding, loadLanding, newLander } from './landing.js?v=26';
+import * as E from './engine.js?v=26';
+import { DEPOT, MAP_W, MAP_H, createPlayer, stepPlayer, passLock } from './world.js?v=26';
+import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=26';
+import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=26';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -26,6 +27,7 @@ const session = { mode: null, me: 'solo', role: 'ada', code: null, room: null, l
 const roster = new Map();              // (ev sahibi) bağlantı id → rol
 const players = {};                    // id → astronot (konum, animasyon, DOM)
 let S, ui, P;
+let landing = null;                    // kalkıştan sonra: paraşüt ve eve giden parkur
 let gameMode = 'long';                 // 'long' | 'short': ev sahibi (ya da tek oyuncu) seçer
 
 function freshUi(prev) {
@@ -52,6 +54,8 @@ function newGame() {
   $('#film-skip').onclick = null;
   document.querySelectorAll('.spark').forEach(el => el.remove());
   cancelAnimationFrame(endAnim);
+  landing?.stop(); landing = null;
+  $('#landing').hidden = true;
   closeModal();
   setBtn('#btn-pause', false); setBtn('#btn-fast', false);
   $('#pause-veil').hidden = true;
@@ -159,8 +163,9 @@ function showRoom(previousY) {
   }
   renderHUD();
 }
+const LANDING_ROOMS = ['fall', 'drop', 'run', 'home'];
 function receivePosition(p, q) {
-  const room = ['depot', 'outside'].includes(q.room) ? q.room : 'station';
+  const room = ['depot', 'outside', ...LANDING_ROOMS].includes(q.room) ? q.room : 'station';
   if (p.room !== room) Object.assign(p, { room, x: q.x, y: q.y });
   Object.assign(p, { tx: q.x, ty: q.y, face: q.face, moving: q.moving, dist: q.dist });
 }
@@ -1126,11 +1131,7 @@ function renderProgress() {
     `<li class="${t.active ? 'active' : ''}">${esc(t.label)}${t.active ? '<small>Sürüyor</small>' : ''}</li>`
   ).join('') || '<li>Tamamlandı</li>');
 }
-const ICONS = {
-  fire: '<path fill="#ff5a3c" d="M16 2C19 9 27 13 27 21A11 9 0 0 1 5 21C5 14 10 13 11 7C14 9 15 6 16 2Z"/><path fill="#ffd257" d="M16 14C18 18 21 20 21 24A5 5 0 0 1 11 24C11 20 15 19 16 14Z"/>',
-  leak: '<circle cx="16" cy="16" r="11" fill="#060d23" stroke="#a6bff3" stroke-width="3"/><path d="M16 5L13 13L5 15M27 16L19 18L17 27" stroke="#5fd4ff" stroke-width="3" fill="none"/>',
-  fuse: '<path fill="#ffd257" d="M18 2L6 18H14L12 30L26 13H17Z"/>',
-};
+const ICONS = { fire: 'fx_flame', leak: 'fx_hole', fuse: 'fx_fuse' };
 // Uzun görev: kapı, dış görevler, kollar, arızalar, fırtına ve geri sayım
 function renderLong() {
   const long = S.mode === 'long';
@@ -1157,7 +1158,7 @@ function renderLong() {
   }
   setIfChanged('#events', S.events.map((e) => {
     const at = EVENT_SPOTS[e.spot], pct = Math.ceil(e.left / e.total * 20) * 5;
-    return `<div class="event ${e.kind}" style="left:${at.x}px;top:${at.y}px"><svg viewBox="0 0 32 32" aria-hidden="true">${ICONS[e.kind]}</svg>
+    return `<div class="event" style="left:${at.x}px;top:${at.y}px"><img src="assets/${ICONS[e.kind]}.png" alt="">
       <div class="tag">${EVENTS[e.kind].name}<span class="pb"><i style="width:${pct}%"></i></span></div></div>`;
   }).join(''));
   const storm = S.storm;
@@ -1165,6 +1166,7 @@ function renderLong() {
   box.classList.toggle('storm-hit', storm?.phase === 'hit');
   const sec = (n) => Math.ceil(n / S.rate);
   let alert = '';
+  if (S.countdown != null) loadLanding();
   if (S.countdown != null) alert = `<b class="count">${sec(S.countdown)}</b>`;
   else if (storm?.phase === 'warn') alert = `<b>Güneş fırtınası</b> O₂ odasına! <b>${sec(storm.left)}</b>`;
   else if (storm) alert = '<b>Güneş fırtınası</b>';
@@ -1381,7 +1383,8 @@ function showEnd(win) {
   $('#end').hidden = false;
   const result = () => {
     cancelAnimationFrame(endAnim);
-    $('#epilogue').hidden = true;
+    $('#epilogue').hidden = $('#landing').hidden = true;
+    landing = null;
     $('#film-skip').onclick = null;
     $('#end-body').hidden = false;
     $('#end-sky').hidden = false;
@@ -1389,8 +1392,27 @@ function showEnd(win) {
     if (btn) { btn.onclick = () => $('#btn-reset').click(); btn.focus(); }
     runSky(win);
   };
-  if (win) result();
+  if (win) playReturn(result);
   else playEpilogue(result);
+}
+// Kapsül Dünya'ya varır: herkes paraşütle iner, sonra eve koşar. Konumlar öbür bilgisayarlarla paylaşılır.
+function playReturn(result) {
+  $('#end-body').hidden = $('#end-sky').hidden = true;
+  $('#landing').hidden = false;
+  const crew = Object.values(players).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
+  const me = newLander(Math.max(0, crew.indexOf(P)), crew.length || 1);
+  const share = () => Object.assign(P, { room: me.chute ? 'drop' : me.room, x: me.x, y: me.y, face: me.face, moving: me.moving, dist: me.dist });
+  share();
+  landing = playLanding({
+    canvas: $('#landing-view'), me, reduced, onDone: () => { share(); result(); },
+    team() {
+      share();
+      return Object.values(players).map((p) => ({ me: p.isMe, room: p.room, x: p.x, y: p.y, face: p.face, moving: p.moving, dist: p.dist,
+        vx: p.isMe ? me.vx : 0, hurt: p.isMe ? me.hurt : 0, hue: CREW[p.role].hue, color: CREW[p.role].color, name: label(p) }))
+        .sort((a, b) => a.me - b.me);
+    },
+  });
+  $('#landing-skip').onclick = landing.skip;
 }
 const filmArt = {
   station, vapor: $('#vapor'), patches: document.querySelectorAll('.patch'),
@@ -1444,6 +1466,8 @@ function runSky(win) {
     earth.width = earth.height = 256;
     paintEarth(earth.getContext('2d'));
   }
+  const village = new Image();
+  if (win) village.src = 'assets/land_sky.jpg';
   const t0 = performance.now();
   const loop = (now) => {
     const W = (cv.width = cv.clientWidth), H = (cv.height = cv.clientHeight);
@@ -1457,25 +1481,14 @@ function runSky(win) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(earth, Math.round(x-size/2), Math.round(y-size/2), size, size);
     } else {
-      const ex = W * 0.5, ey = H + H * 0.55, er = H * 0.85;
-      const g = ctx.createRadialGradient(ex - er * 0.3, ey - er * 0.4, er * 0.1, ex, ey, er);
-      g.addColorStop(0, '#5fb6ff'); g.addColorStop(0.6, '#1d5bbf'); g.addColorStop(1, '#0b2366');
-      ctx.fillStyle = '#5fd4ff22'; ctx.beginPath(); ctx.arc(ex, ey, er + 18, 0, 6.283); ctx.fill();
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, ey, er, 0, 6.283); ctx.fill();
-      const q = Math.min(1, (t / 7) % 1.15);
-      const x = W * (0.97 - 0.12 * q), y = H * (0.04 + 0.62 * q * q);
-      const ang = Math.atan2(H * 1.24 * q + 1, -W * 0.12);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(ang - Math.PI / 2); ctx.scale(1.8, 1.8);
-      ctx.fillStyle = '#ffb54766'; ctx.beginPath(); ctx.ellipse(0, -26, 6, 22 + Math.sin(t * 25) * 4, 0, 0, 6.283); ctx.fill();
-      ctx.fillStyle = '#ffd257'; ctx.beginPath(); ctx.ellipse(0, -14, 4, 9, 0, 0, 6.283); ctx.fill();
-      ctx.fillStyle = '#eef2ff'; ctx.beginPath(); ctx.moveTo(-9, -6); ctx.lineTo(9, -6); ctx.lineTo(5, 14); ctx.lineTo(-5, 14); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#ff7a3d'; ctx.beginPath(); ctx.moveTo(-5, 14); ctx.lineTo(5, 14); ctx.lineTo(0, 24); ctx.fill();
-      ctx.fillStyle = '#5fd4ff'; ctx.beginPath(); ctx.arc(0, 4, 3, 0, 6.283); ctx.fill();
-      ctx.restore();
+      // köyün üstüne yağan kar
+      const iw = village.naturalWidth, ih = village.naturalHeight, k = Math.max(W / iw, H / ih);
+      ctx.imageSmoothingEnabled = false;
+      if (iw) ctx.drawImage(village, (W - iw * k) / 2, H - ih * k, iw * k, ih * k);
       ctx.fillStyle = '#ffffffcc';
       for (const s of sn) { s[1] += s[2] * 0.0015; if (s[1] > 1) s[1] = 0; ctx.beginPath(); ctx.arc(s[0] * W + Math.sin(t + s[2] * 5) * 8, s[1] * H, s[2], 0, 6.283); ctx.fill(); }
     }
-    if (!reduced) endAnim = requestAnimationFrame(loop);
+    if (!reduced || (win && !village.complete)) endAnim = requestAnimationFrame(loop);
   };
   endAnim = requestAnimationFrame(loop);
 }
@@ -1508,7 +1521,7 @@ function frame(now) {
       const k = Math.min(1, dt * 12);
       p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k;
     }
-    p.el.hidden = p.room !== P?.room;
+    p.el.hidden = p.room !== P?.room || LANDING_ROOMS.includes(p.room);
     if (p.hose && (p.el.hidden || p.room !== 'outside')) dropHose(p);
     if (!p.el.hidden) drawWalker(p, dt);
   }
