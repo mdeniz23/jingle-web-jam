@@ -1,7 +1,7 @@
 # Tek bir astronot sprite'ından 8 kareli sprite sheet üretir:
 #   yürüme  0: adım A (orijinal)  1: geçiş  2: adım B (bacaklar aynalanmış)  3: geçiş
 #   bekleme 4: nefes ver  5: nefes alıyor (gövde +1)  6: nefes dolu (gövde +1, kask +2)  7: nefes veriyor
-# Kullanım: python3 tools/build_walk.py girdi.png cikti.png KALCA_Y BACAK_MERKEZ_X BOYUN_Y [--golgesiz]
+# Kullanım: python3 tools/build_walk.py girdi.png cikti.png KALCA_Y BACAK_MERKEZ_X BOYUN_Y [--golgesiz] [--durus sol|sag] [--yakin PX]
 from PIL import Image
 import numpy as np
 import sys
@@ -28,6 +28,11 @@ TOP = 3                       # zıplama payı
 OV = 4                        # gövde/bacak üst üste binme
 body = src.crop((0, 0, W, HIP))
 legs = src.crop((0, HIP - OV, W, H))
+# bacak kırpımının üst satırlarına el/kol parçası girmiş olabilir: bacakların genişliği dışında kalanı temizle
+_la = np.asarray(legs).copy()
+_la[:OV + 2, :max(0, CX - 13), 3] = 0          # üst satırlarda yalnızca kalça genişliği kalsın
+_la[:OV + 2, CX + 13:, 3] = 0
+legs = Image.fromarray(_la)
 
 def mirror(l):
     out = Image.new('RGBA', l.size)
@@ -57,11 +62,18 @@ def frame(leg_img, lift):
     f.alpha_composite(body, (0, TOP - lift))
     return f
 
+STAND = sys.argv[sys.argv.index('--durus') + 1] if '--durus' in sys.argv else 'sol'
+
 def standing(l):
-    # iki ayak da yerde, yan yana
+    # Dik duruş: tek bir bacak alınır, CX eksenine göre aynalanıp simetrik çift yapılır.
+    # Böylece hiçbir ayak önde değildir; ayaklar yan yana ve yerde.
     left, right = split(l, CX)
+    leg = left if STAND == 'sol' else right
+    twin = mirror(leg)
     out = Image.new('RGBA', l.size)
-    out.alpha_composite(left, (4, 0)); out.alpha_composite(right, (-4, 0))
+    gap = int(sys.argv[sys.argv.index('--yakin') + 1]) if '--yakin' in sys.argv else 3   # ayakları birbirine yaklaştır
+    out.alpha_composite(leg, (gap if STAND == 'sol' else -gap, 0))
+    out.alpha_composite(twin, (-gap if STAND == 'sol' else gap, 0))
     return out
 
 helmet = src.crop((0, 0, W, NECK))

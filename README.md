@@ -101,12 +101,15 @@ tests/engine.test.js  # simülasyon testleri
 
 | Kare | Yürüme (mesafeye bağlı, ~11 px'te bir) | Kare | Bekleme (zamana bağlı, ~2,4 sn döngü) |
 |---|---|---|---|
-| 0 | Adım A: sağ ayak önde | 4 | Nefes verilmiş (0,8 sn) |
+| 0 | Adım A: sağ ayak önde | 4 | Dik duruş, ayaklar yan yana · nefes verilmiş (0,8 sn) |
 | 1 | Geçiş: ayaklar yan yana, gövde +1 px | 5 | Nefes alıyor: gövde +1 px (0,45 sn) |
 | 2 | Adım B: sol ayak önde | 6 | Nefes dolu: gövde +1, kask +2 px (0,7 sn) |
 | 3 | Geçiş | 7 | Nefes veriyor: gövde +1 px (0,45 sn) |
 
-Yeni bir karakter eklemek için: `python3 tools/build_walk.py sprite.png cikti.png KALCA_Y BACAK_MERKEZ_X BOYUN_Y`.
+Bekleme karelerinde hiçbir ayak önde değildir: tek bir bacak alınıp aynalanır, simetrik bir duruş elde edilir.
+
+Yeni bir karakter eklemek için: `python3 tools/build_walk.py sprite.png cikti.png KALCA_Y BACAK_MERKEZ_X BOYUN_Y [--durus sol|sag] [--yakin PX]`.
+Kullandığımız değerler: oyuncu `55 29 32 --durus sag --yakin 3`, Deniz `48 30 26 --golgesiz --durus sol --yakin 3`, Elif `46 27 26 --golgesiz --durus sol --yakin 7`.
 
 ## Ekip ve GitHub akışı (3 kişi)
 
