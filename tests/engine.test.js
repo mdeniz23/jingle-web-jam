@@ -96,7 +96,7 @@ test('tam görev: tüm koşullar sağlanınca kalkış olur', () => {
 // Devre kartı: 'sütun,satır' → [parça, çeyrek dönüş]
 const BASE = { '1,1': ['I', 0], '2,1': ['T', 2], '2,0': ['L', 1], '4,0': ['I', 0], '4,1': ['T', 0], '4,2': ['L', 0] };
 const COMMS = { ...BASE, '2,0': ['T', 3] };
-const LIGHTS = { ...BASE, '2,1': ['X', 0], '2,2': ['I', 1] };
+const LIGHTS = { ...BASE, '4,2': ['T', 3] };
 function build(layout) {
   const { cells } = newCircuit();
   for (const [key, [k, r]] of Object.entries(layout)) {
@@ -117,7 +117,7 @@ test('boş devre kartı onarımı başlatmaz', () => {
 });
 
 test('doğru devreler eldeki parçalarla kurulabilir (iletişimli ve ışıklı)', () => {
-  assert.equal(E.checkLines(build(BASE)).length, 0);
+  assert.equal(Object.values(CIRCUIT.pieces).reduce((n, p) => n + p.qty, 0), 6);
   const a = build(COMMS), b = build(LIGHTS);
   assert.equal(E.checkLines(a).length, 0);
   assert.ok(a.comms && !a.lights);
@@ -127,15 +127,46 @@ test('doğru devreler eldeki parçalarla kurulabilir (iletişimli ve ışıklı)
 });
 
 test('iletişim ve ışıklar birlikte sığmaz: aşırı yük', () => {
-  assert.match(E.checkLines(build({ ...COMMS, ...LIGHTS, '2,0': COMMS['2,0'] })).join(' '), /Aşırı yük/);
+  assert.match(E.checkLines({ ...build(COMMS), lights: true }).join(' '), /Aşırı yük/);
 });
 
 test('ters dönmüş tek parça hattı keser', () => {
-  assert.match(E.checkLines(build({ ...BASE, '4,0': ['I', 1] })).join(' '), /Yaşam destek/);
+  assert.match(E.checkLines(build({ ...COMMS, '4,0': ['I', 1] })).join(' '), /Yaşam destek/);
 });
 
-test('kapsüle kısa yol laboratuvarı da besler: kısa devre', () => {
-  const lines = build({ ...BASE, '2,1': ['X', 0], '2,2': ['L', 0], '4,2': ['I', 0] });
+test('kapsüldeki yanlış üçlü laboratuvarı da besler: kısa devre', () => {
+  const lines = build({ ...LIGHTS, '4,2': ['T', 2] });
   assert.ok(lines.capsule && lines.lab);
   assert.match(E.checkLines(lines).join(' '), /Kısa devre/);
+});
+
+test('üç ana çıkış açık olsa bile açıkta kalan uç kabul edilmez', () => {
+  const lines = build({ ...COMMS, '2,0': ['T', 0] });
+  assert.ok(lines.life && lines.nav && lines.capsule);
+  assert.match(E.checkLines(lines).join(' '), /Açık uç/);
+});
+
+test('fazla parça, kapalı yuva ve eski dörtlü bağlantı kabul edilmez', () => {
+  for (const [spots, k] of [[[6, 7, 9], 'I'], [[12], 'I'], [[6], 'X']]) {
+    const { cells } = newCircuit();
+    for (const i of spots) cells[i] = { k, r: 0 };
+    assert.match(E.checkLines(powerFlow(cells).lines).join(' '), /Geçersiz/);
+  }
+});
+
+test('ilerleme yalnızca biten görevleri sayar ve kalkışla tamamlanır', () => {
+  const s = E.createState();
+  const remaining = () => E.missionTasks(s).filter(t => !t.done);
+  assert.equal(remaining().length, 5);
+  E.startRepair(s, 'power', goodPower);
+  assert.equal(remaining().length, 5);
+  assert.equal(remaining()[0].active, true);
+  E.advance(s, 40);
+  assert.equal(remaining().length, 4);
+  s.modules.life.status = s.modules.nav.status = 'fixed';
+  s.verified = true;
+  s.capsule = 100;
+  assert.deepEqual(remaining().map(t => t.label), ['Kalkış']);
+  assert.ok(E.launch(s));
+  assert.equal(remaining().length, 0);
 });

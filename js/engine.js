@@ -1,5 +1,5 @@
 // Simülasyon motoru: arayüzden bağımsız, saf durum + kurallar.
-import { SIM, START, RATES, BOTS, STOCK, MODULES, POWER_LINES, POWER_CAP, RECHARGE, SCAN, ROCKET, LAUNCH_RULES } from './data.js?v=9';
+import { SIM, START, RATES, BOTS, STOCK, MODULES, POWER_LINES, POWER_CAP, RECHARGE, SCAN, ROCKET, LAUNCH_RULES } from './data.js?v=10';
 
 // Buz çözme ve dolum. Yalnızca tüplerin durumu onarım planıyla paylaşılır.
 export const bands = [[60, 84], [69, 90], [56, 74]];
@@ -139,11 +139,13 @@ export function botFree(s, key) { return !s.bots[key].task; }
 
 // Devre kartının beslediği hatlar geçerli mi? Boş dizi = devre doğru.
 export function checkLines(lines) {
+  if (lines.invalid) return ['Geçersiz devre yerleşimi.'];
   const errors = [];
   const dead = POWER_LINES.filter((l) => l.critical && !lines[l.id]);
   if (dead.length) errors.push(`Enerji bekliyor: ${dead.map((l) => l.short || l.label).join(', ')}.`);
   for (const l of POWER_LINES)
     if (l.faulty && lines[l.id]) errors.push(`Kısa devre! ${l.label} hattı arızalı, enerjisini kesin.`);
+  if (lines.loose) errors.push('Açık uç var. İşaretli bağlantıyı düzelt.');
   const load = lineLoad(lines);
   if (load > POWER_CAP) errors.push(`Aşırı yük: ${load} / ${POWER_CAP} kW. İletişim ya da ışıklardan birini ayırın.`);
   return errors;
@@ -253,6 +255,18 @@ export function verify(s) {
   s.verifying = true;
   log(s, 'SCOUT kapsül son doğrulamasına başladı (15 dk).');
   return chk;
+}
+
+// İlerleme yalnızca tamamlanabilen işleri sayar. Kaynak sınırları kalkış koşuludur.
+export function missionTasks(s) {
+  return [
+    ...Object.entries(MODULES).map(([key, m]) => ({
+      label: m.short, done: s.modules[key].status === 'fixed',
+      active: s.modules[key].status === 'repairing',
+    })),
+    { label: 'Son kontrol', done: s.verified, active: s.verifying },
+    { label: 'Kalkış', done: s.launched, active: false },
+  ];
 }
 
 export function launchChecks(s) {

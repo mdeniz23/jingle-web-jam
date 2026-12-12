@@ -4,11 +4,11 @@
 //   solo   : tek bilgisayar. Pencere açıkken simülasyon durur.
 //   host   : görev kontrolü (sunum bilgisayarı). Simülasyonu tek başına bu çalıştırır, durumu herkese yayınlar.
 //   client : odaya katılan bilgisayar. Kendi astronotunu yürütür, kararlarını ev sahibine gönderir.
-import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN, SPAWN_OFFSETS, SCAN, RECHARGE } from './data.js?v=9';
-import * as E from './engine.js?v=9';
-import { MAP_W, MAP_H, findPath, createPlayer, stepPlayer } from './world.js?v=9';
-import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=9';
-import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=9';
+import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN, SPAWN_OFFSETS, SCAN, RECHARGE } from './data.js?v=10';
+import * as E from './engine.js?v=10';
+import { MAP_W, MAP_H, findPath, createPlayer, stepPlayer } from './world.js?v=10';
+import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=10';
+import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=10';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -414,6 +414,7 @@ function toggleDrawer(force) {
   ui.drawer = force ?? !ui.drawer;
   $('#drawer').hidden = !ui.drawer;
   $('#btn-panel').setAttribute('aria-expanded', String(ui.drawer));
+  $('#go-chip').setAttribute('aria-expanded', String(ui.drawer));
   if (ui.drawer) renderAll(true);
 }
 $('#btn-pause').onclick = togglePause;
@@ -487,7 +488,9 @@ function renderModule(k) {
     plan.bot = Object.keys(BOTS).find((b) => BOTS[b].skill === m.skill);
     plan.parts = { ...m.needs };
   }
-  const head = `
+  const head = k === 'life' && st.status === 'broken'
+    ? '<h2 id="dlg-title">O₂</h2>'
+    : `
     <h2 id="dlg-title">${m.name}</h2>
     <p class="sub"><span class="pill ${st.status}">${E.statusText(st.status)}</span></p>`;
   const diag = `
@@ -523,9 +526,7 @@ function renderModule(k) {
       <div id="pz"></div>
       <div class="summary" id="sum"></div>
     </div>`;
-    planHtml = k === 'life'
-      ? `<div class="cols ox-layout"><div>${diag}${selection}</div>${procedure}</div>`
-      : `<div class="cols">${diag}<div>${selection}${procedure}</div></div>`;
+    planHtml = `<div class="cols">${diag}<div>${selection}${procedure}</div></div>`;
   }
   body.innerHTML = head + (m.auto || st.status !== 'broken'
     ? `<div class="solo-task">${planHtml}</div>`
@@ -574,21 +575,30 @@ function updateSummary(k) {
     closeModal();
     renderAll(true);
   };
-  if (m.auto) {
-    // bulmacanın kendi uyarısı kartın altında yazıyor; burada yalnızca diğer engeller gösterilir
-    const other = chk.errors.filter((x) => !E.checkLines(full.lines).includes(x));
-    el.innerHTML = `
-      ${list(other.slice(0, 1), 'errs')}
-      <div class="actions"><button class="primary" id="go" ${chk.ok ? '' : 'disabled'}>Görevi başlat</button>
-      <span class="note">${m.minutes} dk</span></div>`;
-    $('#go').onclick = start;
-    return;
-  }
+  // O₂ göstergeleri hazır olana kadar yalnızca tüpler ve vana görünür.
+  if (k === 'life' && !E.oxygenReady(full.tanks)) { el.replaceChildren(); return; }
+  const errors = k === 'power' ? chk.errors.filter(x => !E.checkLines(full.lines).includes(x)) : chk.errors;
+  const bot = Object.keys(BOTS).find(b => BOTS[b].skill === m.skill);
   el.innerHTML = `
-    ${list(chk.errors.slice(0, 1), 'errs')}
-    <div class="actions"><button class="primary" id="go" ${chk.ok ? '' : 'disabled'}>Görevi başlat</button>
-    <span class="note">${m.minutes} dk</span></div>`;
+    ${list(errors.slice(0, 1), 'errs')}
+    <div class="actions">
+      <button class="primary" id="go" ${chk.ok ? '' : 'disabled'}>${k === 'life' ? '<span aria-hidden="true">✓</span><span class="sr">Onar</span>' : 'Görevi başlat'}</button>
+      ${k === 'life' ? '' : '<span class="note">' + m.minutes + ' dk</span>'}
+    </div>`;
   $('#go').onclick = start;
+  offerRecharge(el, bot, m.battery);
+}
+
+function offerRecharge(el, key, cost) {
+  if (S.bots[key].battery >= cost || !E.botFree(S, key)) return;
+  const check = E.checkRecharge(S, key);
+  const button = document.createElement('button');
+  button.className = 'ghost-btn';
+  button.textContent = key + ' · Şarj';
+  button.disabled = !check.ok;
+  button.title = check.errors[0] || '+' + RECHARGE.battery + ' · ' + RECHARGE.minutes + ' dk';
+  button.onclick = () => { if (act('recharge', { bot: key }).ok) closeModal(); };
+  el.querySelector('.actions').append(button);
 }
 function renderRocket() {
   const checks = E.launchChecks(S);
@@ -600,6 +610,7 @@ function renderRocket() {
     ${list(why, 'errs')}
     <div class="actions"><button class="ghost-btn" id="do-verify" ${vchk.ok ? '' : 'disabled'}>Son kontrol · ${ROCKET.verify.minutes} dk</button>
     <button class="primary go" id="do-launch" ${ok ? '' : 'disabled'}>Kalkış</button></div>`;
+  if (!S.verified) offerRecharge(body, 'SCOUT', ROCKET.verify.battery);
   $('#do-verify').onclick = () => act('verify');
   $('#do-launch').onclick = () => act('launch');
 }
@@ -625,45 +636,33 @@ function setIfChanged(id, html) {
   ui.sig[id] = html;
   $(id).innerHTML = html;
 }
-function meter(id, val) {
-  const el = $(id);
-  el.querySelector('i').style.width = `${Math.max(0, Math.min(100, val))}%`;
-  el.querySelector('b').textContent = `%${val.toFixed(val < 10 ? 1 : 0)}`;
-  el.classList.toggle('crit', val < 20);
-  el.classList.toggle('warn', val >= 20 && val < 40);
+function renderProgress() {
+  const tasks = E.missionTasks(S);
+  const pending = tasks.filter(t => !t.done);
+  const done = tasks.length - pending.length;
+  const count = done + '/' + tasks.length;
+  for (const id of ['#hud-progress', '#panel-progress']) {
+    const bar = $(id);
+    if (bar.max !== tasks.length) bar.max = tasks.length;
+    if (bar.value !== done) bar.value = done;
+  }
+  setIfChanged('#go-count', count);
+  if (!ui.drawer) return;
+  setIfChanged('#progress-count', count);
+  setIfChanged('#remaining-tasks', pending.map(t =>
+    `<li class="${t.active ? 'active' : ''}">${esc(t.label)}${t.active ? '<small>Sürüyor</small>' : ''}</li>`
+  ).join('') || '<li>Tamamlandı</li>');
 }
 function renderHUD() {
   if (!S) return;
   const left = E.remaining(S);
   $('#left').textContent = E.hm(left);
   $('#left').classList.toggle('warn', left < 60);
-  meter('#m-o2', S.o2);
-  meter('#m-en', S.energy);
-  meter('#m-cap', S.capsule);
+  renderProgress();
   const n = E.nova(S);
   $('#nova-text').textContent = n.text;
   $('#nova-go').hidden = !n.target;
   $('#nova-go').textContent = n.target === 'rocket' ? 'Kapsül' : n.target ? MODULES[n.target].short : '';
-  const checks = E.launchChecks(S);
-  $('#go-count').textContent = `${checks.filter((c) => c.ok).length}/${checks.length}`;
-
-  if (ui.drawer) {
-    setIfChanged('#checks', checks.map((c) => `<li class="${c.ok ? 'ok' : ''}"><span>${c.label}</span><em>${c.detail}</em></li>`).join(''));
-    const botHtml = Object.entries(BOTS).map(([k, b]) => {
-      const s = S.bots[k], t = s.task;
-      const what = !t ? '' : t.kind === 'recharge' ? `şarjda · ${Math.ceil(t.left)} dk` : t.kind === 'verify' ? `doğrulama · ${Math.ceil(t.left)} dk` : `${MODULES[t.target].short} · ${Math.ceil(t.left)} dk`;
-      const rc = E.checkRecharge(S, k);
-      return `<li style="--c:${b.color}"><span class="dot"></span><b>${k}</b><div class="bb"><i style="width:${(s.battery / b.max) * 100}%"></i></div>
-        <button data-rc="${k}" ${rc.ok ? '' : 'disabled'} title="+${RECHARGE.battery} birim, −%${RECHARGE.energy} enerji, ${RECHARGE.minutes} dk">Şarj</button>
-        ${what ? `<small>${what}</small>` : ''}</li>`;
-    }).join('');
-    if (ui.sig.bots !== botHtml) {
-      ui.sig.bots = botHtml;
-      $('#bot-list').innerHTML = botHtml;
-      $('#bot-list').querySelectorAll('[data-rc]').forEach((b) => (b.onclick = () => act('recharge', { bot: b.dataset.rc })));
-    }
-    setIfChanged('#stock', Object.entries(STOCK).map(([k, p]) => `<span class="${S.stock[k] ? '' : 'zero'}">${p.label} × ${S.stock[k]}</span>`).join(''));
-  }
 
   for (const [k, m] of Object.entries(MODULES)) {
     const st = S.modules[k].status;

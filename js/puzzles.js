@@ -1,6 +1,6 @@
 // Güç, yaşam destek ve yönelim bulmacaları. Her biri bir kapsayıcıya çizilir ve onChange(valid, data) çağırır.
-import { POWER_LINES, POWER_CAP, CALIB_TARGET, CIRCUIT } from './data.js?v=9';
-import { lineLoad, checkLines, bands, inBand, thawed, oxygenReady, melt, seal } from './engine.js?v=9';
+import { POWER_LINES, POWER_CAP, CALIB_TARGET, CIRCUIT } from './data.js?v=10';
+import { lineLoad, checkLines, bands, inBand, thawed, oxygenReady, melt, seal } from './engine.js?v=10';
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -14,7 +14,7 @@ const mask = (ports) => [...ports].reduce((m, d) => m | BIT[d], 0);
 // ---------------- Güç devresi ----------------
 // Kart hücreleri: null (boş yuva) veya { k: parça türü, r: 0-3 çeyrek dönüş }
 const C = CIRCUIT;
-export const newCircuit = () => ({ cells: Array(C.cols * C.rows).fill(null), rot: { I: 0, L: 0, T: 0, X: 0 }, pick: 'I' });
+export const newCircuit = () => ({ cells: Array(C.cols * C.rows).fill(null), rot: { I: 0, L: 0, T: 0 }, pick: 'I' });
 export const copyCells = (cells) => cells.map((p) => p && { ...p });
 export const piecesLeft = (cells, k) => C.pieces[k].qty - cells.filter((p) => p?.k === k).length;
 
@@ -33,19 +33,31 @@ export function cellMask(cells, c, r) {
 // Kaynaktan başlayıp birbirine bakan uçları izler; enerjili hücreleri ve beslenen hatları döndürür.
 export function powerFlow(cells) {
   const at = (key) => cellMask(cells, ...key.split(',').map(Number));
-  const live = new Set();
+  const live = new Set(), loose = new Set();
+  const remaining = Object.fromEntries(Object.entries(C.pieces).map(([k, p]) => [k, p.qty]));
+  // İstemciden gelen yerleşim de aynı stok ve yuva kurallarına uymalı.
+  if (!Array.isArray(cells) || cells.length !== C.cols * C.rows || cells.some((p, i) => {
+    if (p == null) return false;
+    const key = [i % C.cols, Math.floor(i / C.cols)].join();
+    return C.fixed[key] || C.closed.includes(key) || !Object.hasOwn(C.pieces, p.k) ||
+      --remaining[p.k] < 0 || !Number.isInteger(p.r) || p.r < 0 || p.r > 3;
+  })) return { live, loose, lines: { invalid: true } };
   if (at(C.source.at) & BIT[C.source.side]) live.add(C.source.at);
   for (const key of live) { // Set'e gezerken eklenenler de sıraya girer
     const [c, r] = key.split(',').map(Number);
     for (const [bit, dx, dy, back] of DIRS) {
       const nc = c + dx, nr = r + dy;
-      if (nc < 0 || nr < 0 || nc >= C.cols || nr >= C.rows) continue;
-      if (at(key) & bit && cellMask(cells, nc, nr) & back) live.add(`${nc},${nr}`);
+      if (!(at(key) & bit)) continue;
+      if (nc < 0 || nr < 0 || nc >= C.cols || nr >= C.rows) {
+        if (![C.source, ...Object.values(C.outputs)].some(o => o.at === key && BIT[o.side] === bit)) loose.add(key);
+      } else if (cellMask(cells, nc, nr) & back) live.add([nc, nr].join());
+      else loose.add(key);
     }
   }
   const lines = {};
   for (const [id, o] of Object.entries(C.outputs)) lines[id] = live.has(o.at) && !!(at(o.at) & BIT[o.side]);
-  return { live, lines };
+  if (loose.size) lines.loose = true;
+  return { live, lines, loose };
 }
 
 function wireSvg(m, live) {
@@ -64,17 +76,18 @@ export function powerPuzzle(el, ctx, onChange) {
   const turn = (i) => { cells[i].r = (cells[i].r + 1) % 4; st.rot[cells[i].k] = cells[i].r; };
 
   const draw = (focus) => {
-    const { live, lines } = powerFlow(cells);
+    const { live, lines, loose } = powerFlow(cells);
     const errors = checkLines(lines);
     const load = lineLoad(lines);
     const cellHtml = cells.map((p, i) => {
       const c = i % C.cols, r = Math.floor(i / C.cols), key = `${c},${r}`;
       const pos = `grid-column:${c + 2};grid-row:${r + 2}`;
       const on = live.has(key);
+      const state = loose.has(key) ? 'live loose' : on ? 'live' : '';
       if (C.closed.includes(key)) return '';
-      if (C.fixed[key]) return `<div class="sock fixed ${on ? 'live' : ''}" style="${pos}" role="img" aria-label="Lehimli hat${on ? ', enerjili' : ''}">${wireSvg(mask(C.fixed[key]), on)}</div>`;
+      if (C.fixed[key]) return `<div class="sock fixed ${state}" style="${pos}" role="img" aria-label="Lehimli hat${on ? ', enerjili' : ''}">${wireSvg(mask(C.fixed[key]), on)}</div>`;
       const what = p ? `${C.pieces[p.k].label}, ${p.r * 90} derece${on ? ', enerjili' : ''}` : 'boş';
-      return `<button class="sock ${p ? 'has' : ''} ${on ? 'live' : ''}" style="${pos}" data-i="${i}" data-f="c${i}" draggable="${!!p}" aria-label="Yuva ${c + 1}-${r + 1}: ${what}">${p ? wireSvg(pieceMask(p.k, p.r), on) : ''}</button>`;
+      return `<button class="sock ${p ? 'has' : ''} ${state}" style="${pos}" data-i="${i}" data-f="c${i}" draggable="${!!p}" aria-label="Yuva ${c + 1}-${r + 1}: ${what}">${p ? wireSvg(pieceMask(p.k, p.r), on) : ''}</button>`;
     }).join('');
     const outHtml = Object.entries(C.outputs).map(([id, o]) => {
       const [c, r] = o.at.split(',').map(Number), l = line(id);
@@ -137,7 +150,7 @@ export function powerPuzzle(el, ctx, onChange) {
 // Piksel çizimleri: gövde, seviye camı, bağlantı ağzı ve kırağı.
 function cylinder(i) {
   return `<div class="ox-tank">
-    <div class="ox-label"><i></i> T–0${i + 1} <b></b></div>
+    <div class="ox-label" aria-hidden="true"><i></i><b></b></div>
     <div class="ox-shell">
       <svg viewBox="0 0 100 170" shape-rendering="crispEdges" aria-hidden="true">
         <path fill="#030a20" d="M30 0H70V8H78V14H86V22H92V142H86V150H72V156H28V150H14V142H8V22H14V14H22V8H30Z"/>
@@ -172,18 +185,27 @@ function cylinder(i) {
 
 export function oxygenPuzzle(el, tanks, onChange) {
   el.innerHTML = `<section class="ox" aria-label="Oksijen dolum istasyonu">
-    <div class="ox-head"><strong></strong><span></span></div>
+    <div class="ox-head sr"><strong></strong><span></span></div>
     <div class="ox-rack">
       ${tanks.map((_, i) => cylinder(i)).join('')}
+      <svg class="ox-hold" viewBox="0 0 44 48" aria-hidden="true">
+        <circle cx="15" cy="11" r="9" fill="#ffd25766" stroke="#ffd257" stroke-width="2"/>
+        <path fill="#fff" stroke="#071129" stroke-width="2.5" stroke-linejoin="round" d="M12 28V11a3 3 0 0 1 6 0v11-3a3 3 0 0 1 6 0v3a3 3 0 0 1 6 0v2a3 3 0 0 1 6 0v9l-4 11H15L5 30q-2-5 3-5Z"/>
+      </svg>
       <svg class="ox-hose" aria-hidden="true"><path/><path/><path/></svg>
       <button class="ox-plug" type="button" aria-label="Dolum hortumu" title="Bir tüpe sürükle">⬆</button>
     </div>
     <div class="ox-panel">
       <div class="ox-gauge"><div class="ox-band"></div><i></i></div>
-      <div class="ox-readout"><span></span><b></b></div>
-      <button class="ox-valve" type="button">Vanayı basılı tut</button>
+      <div class="ox-readout sr"><span></span><b></b></div>
+      <button class="ox-valve" type="button" aria-label="Vanayı basılı tut, yeşilde bırak">
+        <svg viewBox="0 0 80 32" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+          <circle cx="40" cy="16" r="13"/><circle cx="40" cy="16" r="4"/>
+          <path d="M40 3v9m-11 10 8-4m14 4-8-4M8 7l8 9-8 9M72 7l-8 9 8 9"/>
+        </svg>
+      </button>
     </div>
-    <p class="ox-tip" role="status"></p>
+    <p class="ox-tip sr" role="status"></p>
   </section>`;
   const $ = s => el.querySelector(s);
   const root = $('.ox'), rack = $('.ox-rack'), valve = $('.ox-valve'), plug = $('.ox-plug');
@@ -239,7 +261,7 @@ export function oxygenPuzzle(el, tanks, onChange) {
       s.classList.toggle('connected', selected === i);
       s.classList.toggle('sealed', !!t.pressure);
       s.style.setProperty('--level', t.pressure ? 1 : 0);
-      s.querySelector('b').textContent = t.pressure ? '✓' : cold ? t.ice.filter(x => !x).length + '/3' : '–';
+      s.querySelector('b').textContent = t.pressure ? '✓' : '';
       s.querySelector('.ox-connect').hidden = cold || !!t.pressure;
       s.querySelector('.ox-connect').setAttribute('aria-pressed', selected === i);
       t.ice.forEach((v, j) => {
@@ -248,6 +270,8 @@ export function oxygenPuzzle(el, tanks, onChange) {
         b.style.opacity = v ? 0.25 + 0.75 * v : 0;
       });
     });
+    const firstIce = blocks.find(b => !b.disabled);
+    if (firstIce) firstIce.append($('.ox-hold'));
     valve.disabled = selected < 0;
     if (!cold && !complete) hose();
     gauge();
@@ -260,6 +284,7 @@ export function oxygenPuzzle(el, tanks, onChange) {
   function connect(i) {
     if (action || frozen() || !tanks[i] || tanks[i].pressure) return;
     selected = i;
+    root.classList.remove('miss');
     paint();
   }
 
@@ -276,6 +301,7 @@ export function oxygenPuzzle(el, tanks, onChange) {
     if (ok) selected = -1;
     paint();
     if (kind === 'fill' && commit && !ok) {
+      root.classList.add('miss');
       tell(value < bands[selected][0] ? 'Basınç düşük. Vanayı biraz daha uzun tut.' : 'Fazla basınç tahliye edildi. Bu tüpü tekrar doldur.');
     }
     if (ok && complete) onChange(true, { tanks });
@@ -307,6 +333,7 @@ export function oxygenPuzzle(el, tanks, onChange) {
         }
         if (heat >= 100) {
           stop();
+          root.classList.add('miss');
           tell('Isıtıcı fazla ısındı ve kapandı. Diğer buz parçasına geç.');
           return;
         }
@@ -322,6 +349,7 @@ export function oxygenPuzzle(el, tanks, onChange) {
 
   function start(target, id) {
     if (action || complete || !target) return;
+    root.classList.remove('miss');
     if (target === valve && selected >= 0) {
       action = { kind: 'fill', id };
       root.classList.add('pumping');

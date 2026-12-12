@@ -57,7 +57,7 @@ export const MODULES = {
     name: 'Yaşam Destek (O₂)', short: 'Yaşam destek', skill: 'mech',
     minutes: 45, battery: 30, needs: { conta: 1, valf: 1 }, deps: [],
     zone: { x: 545, y: 140, w: 190, h: 95 }, label: { x: 640, y: 135 },
-    puzzle: 'oxygen', crew: 'elif', fix: ['fix_leak'],
+    auto: true, puzzle: 'oxygen', crew: 'elif', fix: ['fix_leak'],
     sensors: [
       ['Kabin O₂ basıncı', '19,1 kPa ↓', 'crit'],
       ['O₂ contası', 'sızdırıyor', 'crit'],
@@ -104,16 +104,15 @@ export const CIRCUIT = {
     nav: { at: '4,1', side: 'E' },
     capsule: { at: '4,2', side: 'E' },
     comms: { at: '2,0', side: 'N' },
-    lights: { at: '2,2', side: 'S' },
+    lights: { at: '4,2', side: 'S' },
     lab: { at: '3,2', side: 'S' },
   },
-  fixed: { '0,1': 'WE', '3,0': 'WE', '3,1': 'WE', '3,2': 'WES' }, // lehimli; 3,2 tuzak: kapsüle kısa yol ama labı da besler
-  closed: ['0,0', '1,0', '0,2', '1,2'], // yuva yok
+  fixed: { '0,1': 'WE', '3,0': 'WE', '3,1': 'WE', '3,2': 'ES' }, // Kapsül yuvasının batı ucu arızalı laboratuvara gider.
+  closed: ['0,0', '1,0', '0,2', '1,2', '2,2'], // yuva yok
   pieces: {                        // tepsideki parçalar
-    I: { label: 'Düz', ports: 'WE', qty: 3 },
-    L: { label: 'Köşe', ports: 'NE', qty: 2 },
+    I: { label: 'Düz', ports: 'WE', qty: 2 },
+    L: { label: 'Köşe', ports: 'NE', qty: 1 },
     T: { label: 'Üçlü', ports: 'WES', qty: 3 },
-    X: { label: 'Dörtlü', ports: 'NESW', qty: 1 },
   },
 };
 

@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A pixel-art space station mission-control game set on Christmas Eve, playable alone or by up to four players on different computers joining with a room code. Astronauts spawn in the middle of the station, walk to power, oxygen and navigation modules, assign micro-bots, solve repair puzzles and watch the damaged return capsule get repaired before the launch window closes. Snow, winter lights and family messages give it a holiday escape-room feel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=9">
+<link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body>
 <header class="top">
@@ -39,10 +39,11 @@
 
     <!-- harita üstü HUD: ölçeklenmez, her ekranda okunur kalır -->
     <div class="hud-top">
-      <div class="clock"><span>Kalkışa <b id="left" class="big">06:00</b></span></div>
-      <div class="meter" id="m-o2"><span class="k">O₂</span><div class="bar"><i></i></div><b></b></div>
-      <div class="meter" id="m-en"><span class="k">Enerji</span><div class="bar"><i></i></div><b></b></div>
-      <div class="meter" id="m-cap"><span class="k">Kapsül</span><div class="bar"><i></i></div><b></b></div>
+      <button id="go-chip" class="mission" aria-controls="drawer" aria-expanded="false">
+        <span>Görevler</span><progress id="hud-progress" max="5" value="0" aria-label="Görev ilerlemesi"></progress>
+        <b id="go-count">0/5</b>
+      </button>
+      <div class="clock"><span>Kalan süre</span><b id="left" class="big" aria-label="Kalan süre">06:00</b></div>
     </div>
     <div class="hud-bottom">
       <div class="nova" aria-live="polite">
@@ -50,7 +51,6 @@
         <p><b>NOVA</b> <span id="nova-text"></span></p>
         <button id="nova-go" class="ghost-btn">Modülü aç</button>
       </div>
-      <button id="go-chip" class="chip go-chip" aria-controls="drawer">Kalkış <b id="go-count">0/7</b></button>
     </div>
     <div id="pause-veil" hidden>Duraklatıldı</div>
     <div id="toasts" aria-live="polite"></div>
@@ -59,8 +59,11 @@
 
 <aside id="drawer" class="drawer" aria-label="Görev paneli" hidden>
   <div class="drawer-head"><h2>Görev paneli</h2><button class="x" id="drawer-close" aria-label="Paneli kapat">×</button></div>
-  <section class="card"><h3>Kalkış</h3><ul id="checks" class="checks"></ul></section>
-  <section class="card"><h3>Botlar</h3><ul id="bot-list" class="bots"></ul><div id="stock" class="stock"></div></section>
+  <section class="card">
+    <h3>İlerleme <span id="progress-count"></span></h3>
+    <progress id="panel-progress" max="5" value="0" aria-label="Görev ilerlemesi"></progress>
+  </section>
+  <section class="card"><h3>Kalan görevler</h3><ul id="remaining-tasks" aria-live="polite"></ul></section>
 </aside>
 
 <div id="modal" class="overlay" hidden>
@@ -120,8 +123,8 @@
   <div class="dialog end" id="end-body"></div>
 </div>
 
-<script src="js/vendor/mqtt.min.js?v=9"></script>
-<script src="js/vendor/qrcode.js?v=9"></script>
-<script type="module" src="js/main.js?v=9"></script>
+<script src="js/vendor/mqtt.min.js?v=10"></script>
+<script src="js/vendor/qrcode.js?v=10"></script>
+<script type="module" src="js/main.js?v=10"></script>
 </body>
 </html>

@@ -25,7 +25,7 @@ npm test             # simülasyon kuralları testleri
   Diğer bilgisayarlar:    http://192.168.1.23:5173/
 ```
 
-Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=9` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
+Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=10` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
 
 `index.html`'e çift tıklamak çalışmaz (tarayıcı ES modüllerini dosyadan yüklemez); oyunu her zaman bir sunucudan açın.
 
@@ -72,7 +72,7 @@ Adımlar:
 | Yürü | `W A S D` / ok tuşları **veya** haritada bir yere tıkla (A* yol bulma) |
 | Modül / kapsül / mürettebat ile etkileşim | Yaklaş ve `E` (ya da doğrudan tıkla) |
 | Pencereyi kapat | `Esc` |
-| Görev paneli (kalkış koşulları, botlar, stok) | `G` veya sağ üstteki düğme |
+| Görev paneli (ilerleme ve kalan görevler) | `G` veya sağ üstteki düğme |
 | Duraklat / hızlandır ×4 | `P` / `F` veya üst bardaki düğmeler |
 
 Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama kararın kendisi (tarama, onarım, şarj) simülasyon dakikası harcar.
@@ -80,7 +80,7 @@ Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama karar
 ### Görev akışı
 
 1. **Teşhis:** Modüle gir, sensör tablosuna bak. İstersen **Tara** (SCOUT, 10 dk, 5 birim): gereken parçalar yazılır.
-2. **Plan:** robot seç → yedek parça seç → onarım prosedürünü çöz. Plan, kurallara uyana kadar **"Görevi başlat"** pasif kalır ve ilk engel tek satırda yazılır. Güç görevinde robot ve parçalar hazırdır.
+2. **Plan:** robot seç → yedek parça seç → onarım prosedürünü çöz. Plan, kurallara uyana kadar **"Görevi başlat"** pasif kalır ve ilk engel tek satırda yazılır. Güç ve yaşam destek görevlerinde robot ve parçalar hazırdır. Batarya yetersizse ilgili görevde şarj düğmesi görünür.
 3. **Uygulama:** Robot modüle uçar ve onarım arka planda sürer. Botlar **paralel** çalışabilir; strateji burada devreye girer.
 4. **Kalkış:** Üç modül onarılınca kapsülde SCOUT **son doğrulamayı** yapar. Kapsül şarjı %100 ve O₂ ≥ %20 olduğunda kalkış izni verilir.
 
@@ -88,8 +88,8 @@ Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama karar
 
 | Modül | Robot | Süre / Batarya | Parçalar | Prosedür | Kapsülde görünen |
 |---|---|---|---|---|---|
-| Güç Dağıtım | SPARK | 40 dk / 25 | Sigorta + Kablo | **Devre kartı:** parçaları 7 yuvaya takıp döndürerek bataryayı sağdaki üç çıkışa bağla (hedef süre ~2 dk). Arızalı laba enerji gitmemeli. Kalan 2 kW isteğe bağlı: iletişim (aile mesajları) ya da Noel ışıkları. Devre yanlışsa onarım başlamaz. Robot ve parçalar bu görevde hazır gelir. | Açık kapak kapanır |
-| Yaşam Destek | PATCH | 45 dk / 30 | Conta + Valf | **O₂ dolumu** · Önce buzları basılı tutup erit. Hortumu bir tüpe sürükle veya tüpe dokun. Vanayı basılı tutup ibre yeşile gelince bırak. Üç tüpü de doldur. | Gaz sızıntısı durur |
+| Güç Dağıtım | SPARK | 40 dk / 25 | Sigorta + Kablo | **Devre kartı:** Altı parçayla sağdaki üç çıkışı besle. Açık uç bırakma ve arızalı laboratuvara enerji verme. İletişim veya Noel ışıkları için üçüncü üçlü bağlantıyı kullan. Devre yanlışsa onarım başlamaz. Robot ve parçalar bu görevde hazır gelir. | Açık kapak kapanır |
+| Yaşam Destek | PATCH | 45 dk / 30 | Conta + Valf | **O₂ dolumu** · Önce buzları basılı tutup erit. Hortumu bir tüpe sürükle veya tüpe dokun. Vanayı basılı tutup ibre yeşile gelince bırak. Üç tüpü de doldur ve ✓ düğmesine bas. | Gaz sızıntısı durur |
 | Yönelim | SCOUT | 35 dk / 20 | Jiroskop | **Yıldız izleyici:** pitch/yaw/roll ile Polaris'e hizala (±2°). **Güce bağımlı.** | Burun ve kanat onarılır, duman biter |
 | Kapsül | SCOUT | 15 dk / 10 | — | Son doğrulama + kalkış kontrol listesi | Uyarı ışığı yeşile döner |
 
