@@ -25,9 +25,16 @@ npm test             # simülasyon kuralları testleri
   Diğer bilgisayarlar:    http://192.168.1.23:5173/
 ```
 
-Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=11` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
+Yeni bir sürüm yayınlarken `index.html` ve `js/*.js` içindeki `?v=12` sayısını artırın; yoksa daha önce siteyi açanların tarayıcısı eski dosyaları önbellekten kullanır.
 
 `index.html`'e çift tıklamak çalışmaz (tarayıcı ES modüllerini dosyadan yüklemez); oyunu her zaman bir sunucudan açın.
+
+## Ekranlar
+
+1. **Ana ekran:** *Oda Kur*, *Odaya Katıl*, *Nasıl Oynanır?* ve müzik düğmesi. Oda kurarken ve katılırken yalnız bir **ad** sorulur; hesap, şifre ya da kayıt yoktur (yarışma kuralı).
+2. **Lobi:** oda kodu, katılma adresi ve QR. Dört mürettebat yuvası var; katılan her oyuncunun yuvası adıyla dolar ve **✓** alır. Görevi yalnız odayı kuran başlatır.
+3. **Hikâye:** başlatınca herkeste aynı anda daktilo efektiyle kısa bir tanıtım yazısı akar; odayı kuran *Atla* diyebilir. Bitince süre işlemeye başlar.
+4. **Oyun:** ekranda yalnız görev ilerlemesi ve kalan süre görünür. Görev paneli ilerleme düğmesiyle ya da `G` ile açılır, oda kodu ve QR (geç katılanlar için) `L` ile yeniden gösterilir, `P` duraklatır (yalnız odayı kuran).
 
 ## Çok oyunculu: diğer bilgisayarlar nasıl bağlanır?
 
@@ -72,8 +79,9 @@ Adımlar:
 | Yürü | `W A S D` / ok tuşları |
 | Modül / kapsül ile etkileşim | Yaklaş ve `E` |
 | Pencereyi kapat | `Esc` |
-| Görev paneli (ilerleme ve kalan görevler) | Sağ üstteki düğme |
-| Duraklat / hızlandır ×4 | Üst bardaki düğmeler |
+| Görev paneli (ilerleme ve kalan görevler) | Haritanın üstündeki ilerleme düğmesi ya da `G` |
+| Duraklat / hızlandır ×4 | `P` / `F` (yalnız odayı kuran) |
+| Oda kodu ve QR | `L` |
 
 Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama kararın kendisi (tarama, onarım, şarj) simülasyon dakikası harcar.
 

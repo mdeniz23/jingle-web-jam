@@ -4,11 +4,11 @@
 //   solo   : tek bilgisayar. Pencere açıkken simülasyon durur.
 //   host   : görev kontrolü (sunum bilgisayarı). Simülasyonu tek başına bu çalıştırır, durumu herkese yayınlar.
 //   client : odaya katılan bilgisayar. Kendi astronotunu yürütür, kararlarını ev sahibine gönderir.
-import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN, SPAWN_OFFSETS, SCAN, RECHARGE } from './data.js?v=11';
-import * as E from './engine.js?v=11';
-import { MAP_W, MAP_H, createPlayer, stepPlayer } from './world.js?v=11';
-import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=11';
-import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=11';
+import { SIM, BOTS, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN, SPAWN_OFFSETS, SCAN, RECHARGE } from './data.js?v=12';
+import * as E from './engine.js?v=12';
+import { MAP_W, MAP_H, createPlayer, stepPlayer } from './world.js?v=12';
+import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=12';
+import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=12';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -19,7 +19,7 @@ const PATCHES = {
 };
 
 // ================= oturum =================
-const session = { mode: null, me: 'solo', role: 'ada', code: null, room: null, link: null, transport: '' };
+const session = { mode: null, me: 'solo', role: 'ada', code: null, room: null, link: null, transport: '', name: '' };
 const roster = new Map();              // (ev sahibi) bağlantı id → rol
 const players = {};                    // id → astronot (konum, animasyon, DOM)
 let S, ui, P;
@@ -93,10 +93,20 @@ const spawnPoint = (role) => {
   const [dx, dy] = SPAWN_OFFSETS[Math.max(0, ROLE_ORDER.indexOf(role))];
   return { x: SPAWN.x + dx, y: SPAWN.y + dy };
 };
-function addPlayer(id, role, isMe) {
-  if (players[id]) return players[id];
+const cleanName = (n) => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 14);
+const label = (p) => p.nick || CREW[p.role].name;
+function setNick(p, nick) {
+  nick = cleanName(nick);
+  if (!p || !nick || p.nick === nick) return;
+  p.nick = nick;
+  p.el.querySelector('.nm').textContent = nick + (p.isMe && session.mode !== 'solo' ? ' (sen)' : '');
+  p.el.setAttribute('aria-label', nick);
+  renderRoster();
+}
+function addPlayer(id, role, isMe, nick) {
+  if (players[id]) { setNick(players[id], nick); return players[id]; }
   const c = CREW[role];
-  const p = Object.assign(createPlayer(), spawnPoint(role), { id, role, isMe, tx: null, ty: null });
+  const p = Object.assign(createPlayer(), spawnPoint(role), { id, role, isMe, tx: null, ty: null, nick: '' });
   const el = document.createElement('div');
   el.className = `walker${isMe ? ' me' : ''}`;
   el.style.cssText = `--w:${CFG.w}px;--h:${CFG.h}px;--c:${c.color}`;
@@ -107,6 +117,7 @@ function addPlayer(id, role, isMe) {
   p.el = el;
   players[id] = p;
   beam(p.x, p.y);
+  setNick(p, nick);
   renderRoster();
   return p;
 }
@@ -143,13 +154,19 @@ function puff(x, y) {
 }
 function renderRoster() {
   const list = Object.values(players).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
-  $('#roster').innerHTML = session.mode === 'solo' ? '' : list.map((p) => `<span class="${p.isMe ? 'me' : ''}" style="--c:${CREW[p.role].color}">${esc(CREW[p.role].name)}</span>`).join('');
-  $('#lobby-list').innerHTML = list.map((p) => `<li style="--c:${CREW[p.role].color}"><i></i>${esc(CREW[p.role].name)}${p.isMe ? ' (bu bilgisayar)' : ''}</li>`).join('');
+  $('#roster').innerHTML = session.mode === 'solo' ? '' : list.map((p) => `<span class="${p.isMe ? 'me' : ''}" style="--c:${CREW[p.role].color}">${esc(label(p))}</span>`).join('');
+  $('#lobby-list').innerHTML = ROLE_ORDER.map((r) => {
+    const p = list.find((q) => q.role === r);
+    return p
+      ? `<li class="on" style="--c:${CREW[r].color}"><span class="tick" aria-hidden="true">✓</span><span><b>${esc(label(p))}${p.isMe ? ' (sen)' : ''}</b><small>${CREW[r].name}</small></span></li>`
+      : `<li><span class="tick" aria-hidden="true"></span><span><b>Bekleniyor…</b><small>${CREW[r].name}</small></span></li>`;
+  }).join('');
+  if (session.mode === 'host') $('#lobby-note').textContent = list.length > 1 ? `${list.length}/4 astronot hazır.` : 'Ekibin katılmasını bekleyebilir ya da tek başına başlatabilirsin.';
   if (session.code) $('#room-chip').innerHTML = `Oda <b>${session.code}</b> · ${list.length}/4`;
 }
 
 // ================= ağ =================
-const posList = () => Object.values(players).map((p) => ({ id: p.id, role: p.role, x: Math.round(p.x), y: Math.round(p.y), face: p.face, moving: p.moving, dist: Math.round(p.dist) }));
+const posList = () => Object.values(players).map((p) => ({ id: p.id, role: p.role, nick: p.nick, x: Math.round(p.x), y: Math.round(p.y), face: p.face, moving: p.moving, dist: Math.round(p.dist) }));
 const ctl = () => ({ paused: ui.paused, fast: ui.fast, started: ui.started });
 function pushState() { if (session.mode === 'host') session.room.broadcast({ t: 'state', S, ctl: ctl() }); }
 
@@ -164,19 +181,19 @@ async function startHost() {
       roster.set(id, role);
       addPlayer(id, role, false);
       session.room.sendTo(id, { t: 'welcome', you: id, role, S, ctl: ctl(), players: posList() });
-      toastAll('Ekip', `${CREW[role].name} katıldı.`);
     },
     onLeave(id) {
       const role = roster.get(id);
       roster.delete(id);
       removePlayer(id);
-      if (role) toastAll('Ekip', `${CREW[role].name} ayrıldı.`);
+      if (role) toastAll('Ekip', `${players[id]?.nick || CREW[role].name} ayrıldı.`);
     },
     onMsg(msg, from) {
       const p = players[from];
       if (p) p.seen = performance.now();
       if (msg.t === 'pos' && p) Object.assign(p, { tx: msg.x, ty: msg.y, face: msg.face, moving: msg.moving, dist: msg.dist });
       if (msg.t === 'act') doAction(msg.kind, msg.a, from);
+      if (msg.t === 'name' && p) { setNick(p, msg.name); if (ui.started) toastAll('Ekip', `${label(p)} istasyona katıldı.`); }
     },
   };
   for (let i = 0; i < 4; i++) {
@@ -185,9 +202,9 @@ async function startHost() {
     catch (e) { if (e.message !== 'code-taken') { $('#intro-msg').textContent = `${e.message} Tek oyunculu devam edebilirsiniz.`; session.mode = null; return; } }
   }
   session.transport = session.room.transport;
-  $('#intro').hidden = true;
+  $('#home').hidden = true;
   $('#room-chip').hidden = false;
-  P = addPlayer('host', 'ada', true);
+  P = addPlayer('host', 'ada', true, session.name);
   openLobby();
   setInterval(() => session.room.broadcast({ t: 'pos', list: posList() }), 66);
   setInterval(pushState, 250);
@@ -216,16 +233,18 @@ async function startClient(code) {
     return;
   }
   session.transport = session.link.transport;
+  session.link.send({ t: 'name', name: session.name });
   setInterval(() => P && session.link.send({ t: 'pos', x: Math.round(P.x), y: Math.round(P.y), face: P.face, moving: P.moving, dist: Math.round(P.dist) }), 66);
 }
 function clientMsg(msg) {
   if (msg.t === 'welcome') {
     session.me = msg.you; session.role = msg.role;
     S = msg.S; applyCtl(msg.ctl);
-    $('#intro').hidden = true;
+    $('#home').hidden = true;
     $('#room-chip').hidden = false;
-    for (const q of msg.players) if (q.id !== msg.you) Object.assign(addPlayer(q.id, q.role, false), q);
-    P = addPlayer(msg.you, msg.role, true);
+    for (const q of msg.players) if (q.id !== msg.you) Object.assign(addPlayer(q.id, q.role, false, q.nick), q);
+    P = addPlayer(msg.you, msg.role, true, session.name);
+    if (!ui.started) openLobby();
     for (const b of ['#btn-pause', '#btn-fast', '#btn-reset']) $(b).hidden = true;
     renderAll(true);
   }
@@ -238,16 +257,19 @@ function clientMsg(msg) {
     for (const q of msg.list) {
       seen.add(q.id);
       if (q.id === session.me) continue;
-      const p = players[q.id] || addPlayer(q.id, q.role, false);
+      const p = players[q.id] || addPlayer(q.id, q.role, false, q.nick);
+      setNick(p, q.nick);
       Object.assign(p, { tx: q.x, ty: q.y, face: q.face, moving: q.moving, dist: q.dist });
     }
     for (const id of Object.keys(players)) if (!seen.has(id) && id !== session.me) removePlayer(id);
   }
   if (msg.t === 'toast') toast(msg.title, msg.text, msg.kind);
   if (msg.t === 'reset') { newGame(); }
+  if (msg.t === 'story') showStory(false);
 }
 function applyCtl(c) {
   ui.paused = c.paused; ui.fast = c.fast;
+  if (c.started && !ui.started) { hideStory(); $('#lobby').hidden = true; }
   ui.started = c.started;
   $('#pause-veil').hidden = !ui.paused;
 }
@@ -259,7 +281,7 @@ function act(kind, a = {}) {
 }
 function doAction(kind, a, from) {
   let r = { ok: false, errors: ['Bilinmeyen işlem.'] };
-  const who = CREW[from === session.me ? session.role : roster.get(from)]?.name;
+  const who = players[from] ? label(players[from]) : CREW[from === session.me ? session.role : roster.get(from)]?.name;
   if (kind === 'repair') {
     // devrenin beslediği hatları ev sahibi hesaplar, gönderilen sonuca güvenmez
     const plan = a.mod === 'power' ? { ...a.plan, lines: powerFlow(a.plan.cells || []).lines } : a.plan;
@@ -296,19 +318,107 @@ function doAction(kind, a, from) {
 }
 function fastForward(min, done) { ui.ff = min; ui.ffDone = done; }
 
-// ================= giriş ekranı ve lobi =================
+// ================= ana ekran, lobi ve hikâye =================
 const params = new URLSearchParams(location.search);
-if (params.get('oda')) { $('#join-code').value = cleanCode(params.get('oda')); }
-$('#btn-solo').onclick = () => {
-  session.mode = 'solo'; session.me = 'solo';
-  $('#intro').hidden = true;
-  P = addPlayer('solo', 'ada', true);
-  ui.started = true;
-  renderAll(true);
-};
-$('#btn-host').onclick = () => startHost();
-$('#join-form').addEventListener('submit', (e) => { e.preventDefault(); startClient($('#join-code').value); });
+const savedName = (() => { try { return localStorage.getItem('aurora26-name') || ''; } catch { return ''; } })();
+$('#name-create').value = $('#name-join').value = savedName;
+function rememberName(n) {
+  session.name = cleanName(n) || 'Astronot';
+  try { localStorage.setItem('aurora26-name', session.name); } catch { /* gizli sekme */ }
+}
+const panels = ['#panel-create', '#panel-join', '#panel-howto'];
+function showPanel(id) {
+  panels.forEach((p) => { $(p).hidden = p !== id; });
+  $('#intro-msg').textContent = '';
+  const first = id && $(id).querySelector('input:placeholder-shown, input, button.primary');
+  first?.focus();
+}
+$('#btn-create').onclick = () => showPanel('#panel-create');
+$('#btn-joinopen').onclick = () => showPanel('#panel-join');
+$('#btn-howto').onclick = () => showPanel('#panel-howto');
+document.querySelectorAll('.home-panel .back').forEach((b) => (b.onclick = () => showPanel(null)));
+$('#panel-create').addEventListener('submit', (e) => { e.preventDefault(); rememberName($('#name-create').value); startHost(); });
+$('#panel-join').addEventListener('submit', (e) => { e.preventDefault(); rememberName($('#name-join').value); startClient($('#join-code').value); });
 $('#join-code').addEventListener('input', (e) => { e.target.value = cleanCode(e.target.value); });
+if (params.get('oda')) { $('#join-code').value = cleanCode(params.get('oda')); showPanel('#panel-join'); }
+$('#btn-solo').onclick = () => {
+  rememberName($('#name-create').value || $('#name-join').value);
+  session.mode = 'solo'; session.me = 'solo';
+  $('#home').hidden = true;
+  P = addPlayer('solo', 'ada', true, session.name);
+  renderAll(true);
+  showStory(true);
+};
+
+// Hikâye: odayı açan "Görevi başlat" deyince herkese gösterilir; bitince (ya da atlanınca) süre başlar.
+const STORY = [
+  "Aurora-26 istasyonu, Dünya'nın 400 km üzerinde. Dört astronot aylardır evden uzakta.",
+  'Bu gece Noel arifesi. Dönüş kapsülü hazır, aileler pencerede bekliyor…',
+  'Ama tam ayrılmadan önce güç dağıtımı, yaşam destek ve yönelim sistemi arızalandı. Kalkış izni kilitlendi.',
+  "Noel sabahı 06:00'da evde olmak için 6 saatiniz var. Sistemleri onarın, kapsülü düzeltin, eve dönün.",
+];
+let storyTimer = 0;
+function showStory(isLeader) {
+  $('#lobby').hidden = true;
+  $('#story').hidden = false;
+  $('#story-skip').hidden = !isLeader;
+  const el = $('#story-text');
+  const full = STORY.join('\n\n');
+  let i = 0;
+  clearInterval(storyTimer);
+  el.textContent = '';
+  if (reduced) el.textContent = full;
+  storyTimer = setInterval(() => {
+    if (!reduced && i < full.length) { i += 1; el.textContent = full.slice(0, i); return; }
+    clearInterval(storyTimer);
+    if (isLeader) setTimeout(endStory, 2200);
+  }, 32);
+  if (isLeader) $('#story-skip').focus();
+}
+function hideStory() { clearInterval(storyTimer); $('#story').hidden = true; }
+function endStory() {
+  if ($('#story').hidden) return;
+  hideStory();
+  if (session.mode === 'solo') ui.started = true;
+  else act('start');
+  renderAll(true);
+}
+$('#story-skip').onclick = endStory;
+
+// ================= müzik (ana ekrandaki hoparlör) =================
+// Telifsiz, kendi ürettiğimiz sakin bir kış döngüsü: alçak bir akor + rastgele çan notaları.
+const music = { ctx: null, on: false, timer: 0 };
+function bell(ctx, out, f, t, len = 1.6, vol = 0.12) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'triangle'; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(g).connect(out); o.start(t); o.stop(t + len + 0.05);
+}
+function toggleMusic() {
+  music.on = !music.on;
+  $('#btn-sound').setAttribute('aria-pressed', String(music.on));
+  $('#btn-sound').setAttribute('aria-label', music.on ? 'Müziği kapat' : 'Müziği aç');
+  if (!music.on) { clearInterval(music.timer); music.ctx?.suspend(); return; }
+  try {
+    music.ctx = music.ctx || new AudioContext();
+    music.ctx.resume();
+  } catch { return; }
+  const ctx = music.ctx, out = ctx.createGain();
+  out.gain.value = 0.5; out.connect(ctx.destination);
+  const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66];
+  const chords = [[261.63, 329.63, 392], [220, 261.63, 329.63], [174.61, 220, 261.63], [196, 246.94, 293.66]];
+  let step = 0;
+  const tick = () => {
+    const t = ctx.currentTime + 0.05;
+    if (step % 8 === 0) chords[(step / 8) % 4].forEach((f) => bell(ctx, out, f, t, 3.2, 0.05));
+    if (Math.random() < 0.55) bell(ctx, out, scale[Math.floor(Math.random() * scale.length)], t);
+    step = (step + 1) % 32;
+  };
+  tick();
+  clearInterval(music.timer);
+  music.timer = setInterval(tick, 420);
+}
+$('#btn-sound').onclick = toggleMusic;
 
 function joinUrl() {
   // yerel sunucuda ev sahibi "localhost" ile açtıysa, diğerleri için ağ adresini kullan
@@ -322,8 +432,8 @@ function joinUrl() {
 }
 function openLobby() {
   $('#lobby').hidden = false;
-  $('#lobby-title').textContent = session.mode === 'host' ? 'Ekibini çağır' : `Oda ${session.code}`;
   $('#lobby-code').textContent = session.code;
+  if (session.mode === 'client') $('#lobby-note').textContent = 'Odayı kuran görevi başlatınca hikâye başlayacak.';
   $('#lobby-url').textContent = joinUrl();
   $('#btn-begin').hidden = session.mode !== 'host' || ui.started;
   try {
@@ -334,8 +444,11 @@ function openLobby() {
   renderRoster();
 }
 $('#room-chip').onclick = openLobby;
-$('#lobby-close').onclick = () => { $('#lobby').hidden = true; };
-$('#btn-begin').onclick = () => { act('start'); $('#lobby').hidden = true; };
+$('#btn-begin').onclick = () => {
+  if (session.mode !== 'host') return;
+  session.room.broadcast({ t: 'story' });
+  showStory(true);
+};
 $('#copy-url').onclick = async () => {
   try { await navigator.clipboard.writeText(joinUrl()); $('#copy-url').textContent = 'Kopyalandı'; }
   catch { $('#copy-url').textContent = 'Kopyalanamadı, adresi elle seçin'; }
@@ -377,15 +490,19 @@ function checkFails() {
 // ================= harita kontrolleri =================
 const keys = { up: false, down: false, left: false, right: false };
 const KEYMAP = { ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right' };
-const overlayOpen = () => !$('#intro').hidden || !$('#lobby').hidden || !$('#end').hidden;
+const overlayOpen = () => !$('#home').hidden || !$('#lobby').hidden || !$('#story').hidden || !$('#end').hidden;
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { closeModal(); $('#lobby').hidden = true; toggleDrawer(false); return; }
+  if (e.key === 'Escape') { closeModal(); if (ui.started) $('#lobby').hidden = true; toggleDrawer(false); return; }
   if (!P || ui.modal || overlayOpen() || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
   if (KEYMAP[e.key]) { keys[KEYMAP[e.key]] = true; e.preventDefault(); return; }
   if (!e.repeat && (e.key === 'e' || e.key === 'E')) {
     const target = nearTarget();
     if (target) { e.preventDefault(); openModal(target.type, target.key); }
   }
+  if ((e.key === 'p' || e.key === 'P') && session.mode !== 'client') togglePause();
+  if ((e.key === 'f' || e.key === 'F') && session.mode !== 'client') toggleFast();
+  if (e.key === 'g' || e.key === 'G') toggleDrawer();
+  if ((e.key === 'l' || e.key === 'L') && session.code) openLobby();   // geç katılacaklar için kodu/QR'ı tekrar göster
 });
 addEventListener('keyup', (e) => { if (KEYMAP[e.key]) keys[KEYMAP[e.key]] = false; });
 addEventListener('blur', () => Object.keys(keys).forEach((k) => (keys[k] = false)));
