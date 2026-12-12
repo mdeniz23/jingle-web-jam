@@ -80,6 +80,15 @@ function fail(s, why) {
   log(s, msg, 'crit');
 }
 
+// Onarılmamış bir modülün ihtiyaç duyduğu parçanın sonuncusu harcandıysa stoka geri koyar.
+// Böylece yanlış parça seçimi süre, batarya ve puan kaybettirir ama görevi imkânsız hale getirmez.
+function salvage(s, parts) {
+  const saved = Object.keys(parts).filter((p) =>
+    s.stock[p] < 1 && Object.entries(MODULES).some(([k, m]) => m.needs[p] && s.modules[k].status !== 'fixed'));
+  for (const p of saved) s.stock[p]++;
+  return saved.length ? ` Son ${saved.map((p) => STOCK[p].label).join(', ')} sağlam kurtarıldı, stoka döndü.` : '';
+}
+
 function finishTask(s, botKey) {
   const b = s.bots[botKey];
   const task = b.task;
@@ -107,12 +116,13 @@ function finishTask(s, botKey) {
     const why = shorted
       ? 'Laboratuvar hattı açık bırakıldı, kısa devre F-2 sigortasını yine attırdı.'
       : `Eksik parça: ${missing.map((p) => STOCK[p].label).join(', ')}.`;
-    log(s, `${mod.short} onarımı başarısız. ${why} Kullanılan parçalar harcandı.`, 'crit');
+    const saved = salvage(s, task.parts);
+    log(s, `${mod.short} onarımı başarısız. ${why}${saved || ' Kullanılan parçalar harcandı.'}`, 'crit');
     return;
   }
   st.status = 'fixed';
   if (task.target === 'power') s.lines = { ...task.lines };
-  log(s, `${mod.name} onarıldı (${botKey}).`, 'ok');
+  log(s, `${mod.name} onarıldı (${botKey}).${salvage(s, task.parts)}`, 'ok');
 }
 
 // ---------- kurallar / doğrulama ----------
@@ -149,7 +159,7 @@ export function checkRepair(s, modKey, plan) {
     if (!plan.lines.nav) warnings.push('Yönelim konsolu kapalı: kalibrasyon yapılamaz.');
   }
   for (const p of chosen)
-    if (!mod.needs[p]) warnings.push(`${STOCK[p].label} bu arıza için gerekmeyebilir; harcanırsa geri gelmez.`);
+    if (!mod.needs[p]) warnings.push(`${STOCK[p].label} bu arıza için gerekmeyebilir; boşa harcanabilir.`);
   const mins = mod.minutes;
   if (s.t + mins > SIM.TOTAL_MIN) errors.push('Bu onarım kalkış penceresinden sonra biter.');
   return { ok: errors.length === 0, errors, warnings, minutes: mins, battery: mod.battery };

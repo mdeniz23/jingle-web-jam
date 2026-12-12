@@ -55,7 +55,7 @@ Pencere açıkken simülasyon saati durur. Karar verirken zaman akmaz, ama karar
 | İstasyon enerjisi | %45 | güç arızalıyken −0,12 %/dk; onarılınca güneş panelleri +0,06 %/dk |
 | Kapsül şarjı | %40 | güç onarıldıysa ve kapsül hattı açıksa +1 %/dk |
 | Bot şarjı | — | +25 birim, −%8 enerji, 15 dk |
-| Stok | Sigorta 2 · Kablo 2 · **Conta 1** · Valf 2 · **Jiroskop 1** | Yanlış/eksik parça → onarım başarısız, parça harcanır |
+| Stok | Sigorta 2 · Kablo 2 · **Conta 1** · Valf 2 · **Jiroskop 1** | Yanlış/eksik parça → onarım başarısız, parça harcanır. Hâlâ gereken bir parçanın **sonuncusu** kurtarılıp stoka döner (süre, batarya ve puan kaybı kalır) |
 
 Kaybetme koşulları: O₂ %0 · enerji %0 · saat 04:00 UTC (pencere kapandı).
 Kazanma: tüm kalkış koşulları yeşil + kalkış izni.
@@ -69,7 +69,7 @@ Kazanma: tüm kalkış koşulları yeşil + kalkış izni.
 | Problem çözümü ve strateji (%25) | Kayıtlardan teşhis, parça seçimi, bağımlılık (güç → yönelim), paralel bot planlama, enerji/şarj ödünleşimi, NOVA önceliklendirmesi |
 | UX / UI (%25) | Tek ekranda harita + HUD + kalkış kontrol listesi; her geçersiz işlem nedeniyle açıklanır; klavye ve fare; görünür odak; `prefers-reduced-motion` desteği |
 | Özgünlük (%15) | Onarımlar kapsülün görüntüsünü adım adım değiştirir; yürünebilir pixel-art istasyon; aile mesajları güç planındaki bir seçime bağlı |
-| Teknik işlevsellik (%15) | Arayüzden bağımsız saf simülasyon motoru (`engine.js`), `node --test` ile 8 test, sıfırlama, sabit adımlı zaman |
+| Teknik işlevsellik (%15) | Arayüzden bağımsız saf simülasyon motoru (`engine.js`), `node --test` ile 10 test, sıfırlama, sabit adımlı zaman |
 | Noel ve uzay teması (%10) | Kar, girlanda, Noel ışıkları hattı, aile mesajları, Dünya'ya dönüş finali |
 | Sunum (%10) | Aşağıdaki 5 dakikalık akış |
 

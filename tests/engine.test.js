@@ -45,6 +45,30 @@ test('eksik parça ile onarım başarısız olur, parçalar harcanır', () => {
   assert.equal(s.wrong, 1);
 });
 
+test('tek conta başarısız onarımda harcanınca geri kazanılır, görev kilitlenmez', () => {
+  const s = E.createState();
+  E.startRepair(s, 'life', { bot: 'PATCH', parts: { conta: true }, puzzleOk: true });
+  assert.equal(s.stock.conta, 0);
+  E.advance(s, 45);
+  assert.equal(s.modules.life.status, 'broken');
+  assert.equal(s.wrong, 1);
+  assert.equal(s.stock.conta, 1);
+  assert.ok(E.startRepair(s, 'life', { bot: 'PATCH', parts: { conta: true, valf: true }, puzzleOk: true }).ok);
+  E.advance(s, 45);
+  assert.equal(s.modules.life.status, 'fixed');
+  assert.equal(s.stock.conta, 0, 'doğru kullanılan parça geri gelmez');
+});
+
+test('başka modülde fazladan kullanılan kritik parça geri kazanılır', () => {
+  const s = E.createState();
+  E.startRepair(s, 'power', { ...goodPower, parts: { ...goodPower.parts, conta: true, jiroskop: true } });
+  E.advance(s, 40);
+  assert.equal(s.modules.power.status, 'fixed');
+  assert.equal(s.stock.conta, 1);
+  assert.equal(s.stock.jiroskop, 1);
+  assert.equal(s.stock.sigorta, 1);
+});
+
 test('yaşam destek onarılmazsa O₂ pencere bitmeden tükenir', () => {
   const s = E.createState();
   E.advance(s, 360);
