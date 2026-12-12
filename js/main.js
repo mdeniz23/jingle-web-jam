@@ -9,7 +9,7 @@ import { SIM, STOCK, MODULES, ROCKET, CREW, ROLE_ORDER, SPAWN } from './data.js?
 import * as E from './engine.js?v=20';
 import { DEPOT, MAP_W, MAP_H, createPlayer, stepPlayer } from './world.js?v=20';
 import { powerPuzzle, oxygenPuzzle, calibPuzzle, newCircuit, copyCells, powerFlow } from './puzzles.js?v=20';
-import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=20';
+import { newCode, cleanCode, hostRoom, joinRoom, useLocal, detect, info as netInfo } from './net.js?v=21';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -246,6 +246,8 @@ async function startHost() {
 }
 
 async function startClient(code) {
+  if (session.mode === 'client') return;
+  $('#join-error').hidden = true;
   code = cleanCode(code);
   if (code.length !== 4) { $('#intro-msg').textContent = 'Oda kodu 4 karakter olmalı.'; return; }
   $('#intro-msg').textContent = `${code} odasına bağlanılıyor…`;
@@ -257,7 +259,9 @@ async function startClient(code) {
     });
   } catch (e) {
     session.mode = null;
-    $('#intro-msg').textContent = e.message;
+    $('#intro-msg').textContent = '';
+    $('#join-error').textContent = e.message;
+    $('#join-error').hidden = false;
     return;
   }
   session.transport = session.link.transport;
@@ -362,6 +366,7 @@ const panels = ['#panel-create', '#panel-join', '#panel-howto'];
 function showPanel(id) {
   panels.forEach((p) => { $(p).hidden = p !== id; });
   $('#intro-msg').textContent = '';
+  $('#join-error').hidden = true;
   const first = id && $(id).querySelector('input:placeholder-shown, input, button.primary');
   first?.focus();
 }
@@ -459,6 +464,7 @@ function joinUrl() {
   const u = new URL(netInfo.transport === 'ws' && local && netInfo.lan[0] ? netInfo.lan[0] : location.href);
   u.search = ''; u.hash = '';
   u.searchParams.set('oda', session.code);
+  if (netInfo.transport === 'ws' && u.protocol === 'http:') u.searchParams.set('lan', '1');
   if (netInfo.transport === 'internet' && netInfo.broker) u.searchParams.set('b', netInfo.broker);
   if (useLocal()) u.searchParams.set('yerel', '');
   return u.toString().replace('yerel=', 'yerel');

@@ -1,6 +1,8 @@
 # Aurora-26 · Eve Dönüş Operasyonu 🎄🚀
 
-**Sürüm v1 (1.0.0)**
+**Sürüm v1.1 (1.1.0)**
+
+Wi-Fi davet bağlantıları artık doğrudan ev sahibinin yerel sunucusuna bağlanır. Katılım hataları oda kodunun yanında gösterilir.
 
 > **Jingle Web Jam ❄️ — Mission: Home for Christmas** için hazırladığımız tarayıcı oyunu.
 

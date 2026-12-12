@@ -33,6 +33,10 @@ export async function detect() {
   if (info.transport) return info;
   const q = new URLSearchParams(location.search);
   if (q.has('yerel')) return Object.assign(info, { transport: 'yerel' });
+  // Wi-Fi daveti bu sunucuya aittir. Yavaş ağda farklı bir oda ağına geçme.
+  if (q.get('lan') === '1' && location.protocol === 'http:') {
+    return Object.assign(info, { transport: 'ws', lan: [location.origin + '/'] });
+  }
   if (q.has('b')) info.broker = Math.min(BROKERS.length - 1, Math.max(0, Number(q.get('b')) || 0));
   try {
     const ctl = new AbortController();
@@ -87,8 +91,12 @@ function localJoin(code, h) {
 function wsOpen() {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-    ws.onopen = () => resolve(ws);
-    ws.onerror = () => reject(new Error('Yerel sunucuya bağlanılamadı. Sunucu açık mı?'));
+    const timer = setTimeout(() => {
+      ws.close();
+      reject(new Error('Wi-Fi sunucusu yanıt vermedi. Davet adresini kontrol edin.'));
+    }, 8000);
+    ws.onopen = () => { clearTimeout(timer); resolve(ws); };
+    ws.onerror = () => { clearTimeout(timer); reject(new Error('Wi-Fi sunucusuna bağlanılamadı.')); };
   });
 }
 async function wsHost(code, h) {

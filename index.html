@@ -137,6 +137,7 @@
       <h2>Odaya katıl</h2>
       <label for="name-join">Adın</label>
       <input id="name-join" maxlength="14" autocomplete="nickname" placeholder="Örn. Arda" required>
+      <span id="join-error" role="alert" hidden></span>
       <label for="join-code">Oda kodu</label>
       <input id="join-code" class="code-in" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD" required>
       <div class="row"><button type="button" class="ghost-btn back">Geri</button><button class="primary" type="submit">Katıl</button></div>
@@ -196,6 +197,6 @@
 
 <script src="js/vendor/mqtt.min.js?v=20"></script>
 <script src="js/vendor/qrcode.js?v=20"></script>
-<script type="module" src="js/main.js?v=20"></script>
+<script type="module" src="js/main.js?v=21"></script>
 </body>
 </html>
