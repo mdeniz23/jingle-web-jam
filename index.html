@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A pixel-art space station mission-control game set on Christmas Eve, playable alone or by up to four players on different computers joining with a room code. Astronauts enter from the south, walk to power, oxygen and navigation modules, solve repair puzzles and watch the damaged return capsule get repaired before the launch window closes. Snow, winter lights and family messages give it a holiday escape-room feel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=35">
+<link rel="stylesheet" href="css/style.css?v=37">
 </head>
 <body>
 <header class="top">
@@ -88,7 +88,7 @@
       <div id="lights" aria-hidden="true"></div>
       </div>
       <div id="depot-map" class="room">
-        <img src="assets/supply-room.png" alt="Depo, beş simgeli malzeme rafı ve kuzeyde istasyon geçidi" width="1160" height="665">
+        <img id="depot-art" src="assets/supply-room.jpg" fetchpriority="high" alt="Depo, beş simgeli malzeme rafı ve kuzeyde istasyon geçidi" width="1160" height="665">
         <div id="t-depot" class="tag">Depo</div>
         <div class="gate-label">↑ İstasyon</div>
       </div>
@@ -263,6 +263,6 @@
 
 <script src="js/vendor/mqtt.min.js?v=20"></script>
 <script src="js/vendor/qrcode.js?v=20"></script>
-<script type="module" src="js/main.js?v=36"></script>
+<script type="module" src="js/main.js?v=37"></script>
 </body>
 </html>

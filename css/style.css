@@ -421,7 +421,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .trails { position: absolute; inset: 0; pointer-events: none; }
 #t-depot { left: 580px; top: 620px; font-size: 16px; }
 .room { position: absolute; inset: 0; overflow: hidden; transform: translateY(0); }
-#depot-map { transform: translateY(100%); }
+#depot-map { transform: translateY(100%); background:#101937; }
+#depot-art { display:block; width:100%; height:100%; }
 .in-depot #station-map { transform: translateY(-100%); }
 .in-depot #depot-map { transform: translateY(0); }
 @media (prefers-reduced-motion: no-preference) {
@@ -631,7 +632,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 #events, #outside-zones { position: absolute; inset: 0; }
 .event { position: absolute; }
 .event .tag { top: -64px; left: 0; }
-.lever { position:absolute; width:64px; height:29px; margin:-14px 0 0 -32px; background:center/contain no-repeat url(../assets/fx/bracket.png); opacity:.7; image-rendering:pixelated; }
+.lever { position:absolute; width:64px; height:29px; margin:-14px 0 0 -32px; background:center/contain no-repeat url(../assets/event_bracket.png); opacity:.7; image-rendering:pixelated; }
 #zones .lever:not(.open) { display: none; }
 .lever b { position: absolute; top: 100%; left: 50%; transform: translate(-50%, 4px); font: 700 14px var(--font); color: #fff; background: #070c24e6; border-radius: 5px; padding: 1px 7px; white-space: nowrap; }
 .lever.open { opacity:1; filter:drop-shadow(0 0 6px #ffd25799); }
@@ -729,28 +730,29 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 /* Emergency panels use keyed crops from the two sprite sheets. */
 .hazard-art, .breach, .fire i, .fire button, .console, .fuse { image-rendering:pixelated; }
 .hazard-art { position:absolute; left:-36px; top:-58px; width:72px; height:70px; background:center/contain no-repeat; }
-.hazard-fire .hazard-art, .fire .lit i { background-image:url(../assets/fx/flame.png); }
-.hazard-fuse .hazard-art { background-image:url(../assets/fx/fuse.png); }
-.hazard-leak .hazard-art, .breach { background-image:url(../assets/fx/breach.png); }
+.hazard-fire .hazard-art, .fire .lit i { background-image:url(../assets/event_flame.png); }
+.hazard-fuse .hazard-art { background-image:url(../assets/event_fuse.png); }
+.hazard-leak .hazard-art, .breach { background-image:url(../assets/event_breach.png); }
 .lever i { position:absolute; left:50%; bottom:12px; width:18px; height:50px; margin-left:-9px;
-  background:center/contain no-repeat url(../assets/fx/handle.png); transform-origin:50% 96%; transform:rotate(-38deg); transition:transform .18s; }
+  background:center/contain no-repeat url(../assets/event_handle.png); transform-origin:50% 96%; transform:rotate(-38deg); transition:transform .18s; }
 .fire { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:1.3%; padding:3%; background:#091334; border-radius:10px; }
-.fire button { position:relative; aspect-ratio:1; padding:0; min-height:0; background:center/contain no-repeat url(../assets/fx/tile.png); border:0; }
+.fire button { position:relative; aspect-ratio:1; padding:0; min-height:0; background:center/contain no-repeat url(../assets/event_tile.png); border:0; }
 .fire button:not(.lit,.low) { filter:brightness(.62); }
 .fire button.lit { box-shadow:inset 0 0 16px #ff5700; }
 .fire i { position:absolute; inset:1% 4% 6%; pointer-events:none; background:center bottom/contain no-repeat; }
-.fire .low i { background-image:url(../assets/fx/ember.png); inset:16% 2% 8%; }
+.fire .low i { background-image:url(../assets/event_ember.png); inset:16% 2% 8%; }
 .hole { width:min(54vw,210px); aspect-ratio:1; position:relative; display:grid; place-items:center; }
 .breach { position:absolute; inset:0; background-size:contain; background-position:center; background-repeat:no-repeat; }
 .hole svg { position:relative; width:55%; margin-right:6%; }
 .hole.sealed .breach { background-image:url(../assets/space_plate.png); }
 .fuse { background:center/100% 100% no-repeat url(../assets/junction.png); padding:10% 11%; gap:14px; }
 .fuse-seq { width:100%; justify-content:center; gap:1.5%; }
-.fuse-seq span { width:15%; min-width:0; font-size:0; }
+.fuse-seq span { width:15%; min-width:0; font-size:clamp(17px,5vw,32px); color:#ffe9b2; }
 .fuse-pad { width:100%; justify-content:center; gap:3%; }
-.fuse-pad button { width:20%; padding:0; font-size:0; }
-.fuse-seq span::before,.fuse-pad button::before { content:""; display:block; margin:auto; width:70%; height:70%;
-  background:center/contain no-repeat url(../assets/fx/arrow.png); image-rendering:pixelated; }
+.fuse-pad button { width:20%; padding:0; color:#ffe9b2; }
+.arrows-ready .fuse-seq span,.arrows-ready .fuse-pad button { position:relative; font-size:0; }
+.arrows-ready .fuse-seq span::before,.arrows-ready .fuse-pad button::before { content:""; position:absolute; inset:15%; display:block; pointer-events:none;
+  background:center/contain no-repeat url(../assets/event_arrow.png); image-rendering:pixelated; }
 .fuse :is([data-d=left],[data-dir=left])::before { transform:rotate(180deg); }
 .fuse :is([data-d=up],[data-dir=up])::before { transform:rotate(-90deg); }
 .fuse :is([data-d=down],[data-dir=down])::before { transform:rotate(90deg); }

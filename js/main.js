@@ -163,7 +163,26 @@ function showRoomAfterReset() {
   showRoom();
   beam(SPAWN.x, SPAWN.y);
 }
+// The initial image request can fail before the module has loaded.
+const depotArt = $('#depot-art');
+let depotAttempt = 0;
+function retryDepot() {
+  if (!depotArt.complete || depotArt.naturalWidth || depotAttempt >= 2) return;
+  depotAttempt++;
+  depotArt.src = depotAttempt === 1 ? 'assets/supply-room.jpg?retry=1' : 'assets/supply-room.png';
+}
+depotArt.addEventListener('error', retryDepot);
+retryDepot();
+// Keep the direction glyphs until the sprite is actually available.
+const arrowArt = document.createElement('img');
+arrowArt.onload = () => document.documentElement.classList.add('arrows-ready');
+arrowArt.src = 'assets/event_arrow.png';
+
 function showRoom(previousY) {
+  if (P.room === 'depot' && depotArt.complete && !depotArt.naturalWidth) {
+    depotAttempt = 0;
+    retryDepot();
+  }
   stage.classList.toggle('in-depot', P.room === 'depot');
   stage.classList.toggle('in-outside', P.room === 'outside');
   box.setAttribute('aria-label', { depot: 'Depo haritası', outside: 'Uzay yürüyüşü', station: 'İstasyon haritası' }[P.room]);
@@ -386,7 +405,12 @@ function clientMsg(msg) {
 }
 function applyCtl(c) {
   ui.paused = c.paused; ui.fast = c.fast;
-  if (c.started && !ui.started) { if (P) beam(SPAWN.x, SPAWN.y); hideStory(); $('#lobby').hidden = true; }
+  if (c.started && !ui.started) {
+    $('#left').textContent = E.missionClock(S).text;
+    if (P) beam(SPAWN.x, SPAWN.y);
+    hideStory();
+    $('#lobby').hidden = true;
+  }
   ui.started = c.started;
   $('#pause-veil').hidden = !ui.paused;
 }
@@ -1285,7 +1309,8 @@ function updatePrompt() {
   promptEl.hidden = false;
   promptEl.textContent = t.type === 'depot' ? 'E · ' + STOCK[t.key].label : 'E';
   promptEl.style.left = `${P.x}px`;
-  promptEl.style.top = `${P.y - (P.room === 'outside' ? 70 : 112)}px`;
+  const offset = P.room === 'depot' && P.y < 205 ? 48 : P.room === 'outside' ? -70 : -112;
+  promptEl.style.top = `${P.y + offset}px`;
 }
 
 // ================= kar =================
