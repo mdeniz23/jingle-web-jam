@@ -1,4 +1,4 @@
-import { syncPets, follow } from './pets.js?v=38';
+import { syncPets, follow } from './pets.js?v=39';
 import { playLanding, loadLanding, newLander } from './landing.js?v=36';
 import { soundtrack } from './audio.js?v=36';
 import { createReplay } from './replay.js?v=34';

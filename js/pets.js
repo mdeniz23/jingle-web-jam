@@ -5,7 +5,7 @@ const pets = ['Spark', 'Patch', 'Scout'];
 // The same role order is used by every client, even when join messages arrive out of order.
 export function syncPets(crew, layer, colors) {
   crew.forEach((p, i) => {
-    const name = crew.length === pets.length ? pets[i] : null;
+    const name = crew.length >= 2 && crew.length <= pets.length ? pets[i] : null;
     if (p.pet?.name === name) return;
     p.pet?.el.remove();
     p.pet = null;
